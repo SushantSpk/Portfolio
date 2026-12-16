@@ -1,8 +1,9 @@
 const { getSupabase } = require("../config/supabase");
+const env = require("../config/env");
 
 async function requireAdmin(req, res, next) {
   const supabase = getSupabase();
-  const adminEmail = process.env.ADMIN_EMAIL;
+  const adminEmail = env.ADMIN_EMAIL;
 
   if (!supabase) {
     return res.status(500).json({

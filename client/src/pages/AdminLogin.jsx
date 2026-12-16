@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { getAdminSession } from '../api/adminApi.js'
 import { markAdminSessionStarted } from '../hooks/useAdminSessionTimeout.js'
 import { supabase } from '../lib/supabaseClient.js'
 
@@ -16,18 +17,9 @@ export default function AdminLogin() {
     setLoading(true)
     setError('')
 
-    const adminEmail = import.meta.env.VITE_ADMIN_EMAIL?.trim()
-    const normalizedEmail = email.trim()
-
-    if (!adminEmail) {
-      setError('Admin email is not configured. Check client/.env.')
-      setLoading(false)
-      return
-    }
-
     try {
-      const { data, error: authError } = await supabase.auth.signInWithPassword({
-        email: normalizedEmail,
+      const { error: authError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
         password,
       })
 
@@ -36,20 +28,29 @@ export default function AdminLogin() {
         setLoading(false)
         return
       }
-
-      if (data.user.email.toLowerCase() !== adminEmail.toLowerCase()) {
-        await supabase.auth.signOut()
-        setError('This email is not allowed to access the admin dashboard.')
-        setLoading(false)
-        return
-      }
-
-      markAdminSessionStarted()
-      navigate('/admin')
     } catch {
       setError('Could not reach Supabase Auth. Please check your connection and environment setup.')
       setLoading(false)
+      return
     }
+
+    // Signing in only proves the password. The API decides whether this account is the admin.
+    try {
+      await getAdminSession()
+    } catch (err) {
+      const status = err.response?.status
+      await supabase.auth.signOut()
+      setError(
+        status === 401 || status === 403
+          ? 'This account is not allowed to access the admin dashboard.'
+          : 'Signed in, but the API could not confirm admin access. Check that the server is running.',
+      )
+      setLoading(false)
+      return
+    }
+
+    markAdminSessionStarted()
+    navigate('/admin')
   }
 
   return (
@@ -62,7 +63,7 @@ export default function AdminLogin() {
           <p>Manage profile details, projects, uploads, and messages from one protected CMS workspace.</p>
           <div className="login-security">
             <span>Supabase Auth</span>
-            <span>Admin email gate</span>
+            <span>Server-checked access</span>
             <span>60 min session</span>
           </div>
         </div>

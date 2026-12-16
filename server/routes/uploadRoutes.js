@@ -1,14 +1,12 @@
+const crypto = require("crypto");
 const express = require("express");
+const env = require("../config/env");
 const requireAdmin = require("../middleware/requireAdmin");
 const upload = require("../middleware/upload");
+const asyncHandler = require("../utils/asyncHandler");
+const { PROFILE_MAX_DIMENSION, detectImageType, toOptimizedWebp } = require("../utils/processImage");
 
 const router = express.Router();
-
-function asyncHandler(handler) {
-  return function wrappedHandler(req, res, next) {
-    Promise.resolve(handler(req, res, next)).catch(next);
-  };
-}
 
 function cleanFolderName(value) {
   const fallback = "uploads";
@@ -32,17 +30,34 @@ router.post(
       });
     }
 
-    const bucket = process.env.SUPABASE_STORAGE_BUCKET || "portfolio-images";
+    if (!detectImageType(req.file.buffer)) {
+      return res.status(400).json({
+        error: "File content is not a valid JPG, PNG, or WEBP image.",
+      });
+    }
+
     const folder = cleanFolderName(req.body.folder);
-    const extension = req.file.originalname.split(".").pop() || "bin";
-    const fileName = `${Date.now()}-${Math.random().toString(16).slice(2)}.${extension}`;
-    const storagePath = `${folder}/${fileName}`;
+    const maxDimension = folder.startsWith("profile") ? PROFILE_MAX_DIMENSION : undefined;
+
+    let optimizedImage;
+    try {
+      optimizedImage = await toOptimizedWebp(req.file.buffer, { maxDimension });
+    } catch {
+      return res.status(400).json({
+        error: "The image could not be processed. Try exporting it again as JPG or PNG.",
+      });
+    }
+
+    const bucket = env.SUPABASE_STORAGE_BUCKET;
+    const storagePath = `${folder}/${Date.now()}-${crypto.randomUUID()}.webp`;
 
     const { error: uploadError } = await req.supabase.storage
       .from(bucket)
-      .upload(storagePath, req.file.buffer, {
-        contentType: req.file.mimetype,
-        upsert: true,
+      .upload(storagePath, optimizedImage, {
+        contentType: "image/webp",
+        // File names are unique, so browsers and CDNs can safely cache them for a year.
+        cacheControl: "31536000",
+        upsert: false,
       });
 
     if (uploadError) throw uploadError;

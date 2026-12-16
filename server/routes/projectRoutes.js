@@ -1,13 +1,10 @@
 const express = require("express");
 const requireAdmin = require("../middleware/requireAdmin");
+const asyncHandler = require("../utils/asyncHandler");
+const validate = require("../middleware/validate");
+const { projectSchema } = require("../validators/project.validator");
 
 const router = express.Router();
-
-function asyncHandler(handler) {
-  return function wrappedHandler(req, res, next) {
-    Promise.resolve(handler(req, res, next)).catch(next);
-  };
-}
 
 function pick(source, allowedFields) {
   return allowedFields.reduce((result, field) => {
@@ -43,6 +40,7 @@ const projectFields = [
 router.post(
   "/",
   requireAdmin,
+  validate(projectSchema),
   asyncHandler(async (req, res) => {
     const payload = pick(req.body, projectFields);
     assertRequired(payload.title, "Project title");
@@ -62,6 +60,7 @@ router.post(
 router.put(
   "/:id",
   requireAdmin,
+  validate(projectSchema),
   asyncHandler(async (req, res) => {
     const payload = pick(req.body, projectFields);
     payload.updated_at = new Date().toISOString();

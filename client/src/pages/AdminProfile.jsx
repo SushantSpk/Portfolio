@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { getProfile, saveProfile, uploadAsset } from '../api/portfolioApi.js'
+import { saveProfile, uploadAsset } from '../api/adminApi.js'
+import { getProfile } from '../api/portfolioApi.js'
 import AdminLayout from '../components/AdminLayout.jsx'
 import { fallbackProfile } from '../data/fallbackData.js'
 

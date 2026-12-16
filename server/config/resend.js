@@ -1,15 +1,16 @@
 const { Resend } = require("resend");
+const env = require("./env");
 
 let resend;
 
 function getResend() {
   if (resend) return resend;
 
-  if (!process.env.RESEND_API_KEY) {
+  if (!env.RESEND_API_KEY) {
     return null;
   }
 
-  resend = new Resend(process.env.RESEND_API_KEY);
+  resend = new Resend(env.RESEND_API_KEY);
   return resend;
 }
 

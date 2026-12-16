@@ -6,14 +6,18 @@ server/node_modules/
 
 # Build output
 dist/
+build/
 client/dist/
+client/build/
 server/dist/
+server/build/
 
 # Logs
 logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
+yarn-error.log*
 pnpm-debug.log*
 
 # Environment files with secrets
@@ -32,3 +36,10 @@ server/.env.*
 Thumbs.db
 .vscode/
 .idea/
+
+# Local/browser/test folders
+.chrome-check/
+.chrome-profile/
+coverage/
+.cache/
+.vite/

@@ -1,4 +1,5 @@
-import api, { authHeaders } from './axios.js'
+import { authHeaders } from './adminAuth.js'
+import api from './axios.js'
 
 export async function getMessages() {
   const headers = await authHeaders()

@@ -1,13 +1,10 @@
 const express = require("express");
 const requireAdmin = require("../middleware/requireAdmin");
+const asyncHandler = require("../utils/asyncHandler");
+const validate = require("../middleware/validate");
+const { profileSchema } = require("../validators/profile.validator");
 
 const router = express.Router();
-
-function asyncHandler(handler) {
-  return function wrappedHandler(req, res, next) {
-    Promise.resolve(handler(req, res, next)).catch(next);
-  };
-}
 
 function pick(source, allowedFields) {
   return allowedFields.reduce((result, field) => {
@@ -21,6 +18,7 @@ function pick(source, allowedFields) {
 router.put(
   "/",
   requireAdmin,
+  validate(profileSchema),
   asyncHandler(async (req, res) => {
     const payload = pick(req.body, [
       "full_name",

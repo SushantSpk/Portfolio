@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { createProject, deleteProject, getProjects, updateProject, uploadAsset } from '../api/portfolioApi.js'
+import { createProject, deleteProject, updateProject, uploadAsset } from '../api/adminApi.js'
+import { getProjects } from '../api/portfolioApi.js'
 import AdminLayout from '../components/AdminLayout.jsx'
 
 const emptyProject = {
@@ -216,7 +217,7 @@ export default function AdminProjects() {
           </div>
           <Field label="Description"><textarea name="description" value={draft.description || ''} onChange={updateField} rows="4" /></Field>
           <div className="admin-field-grid two">
-            <Field label="Shot label"><input name="shot_label" value={draft.shot_label || ''} onChange={updateField} placeholder={'dashboard ui \u00b7 drop screenshot'} /></Field>
+            <Field label="Shot label"><input name="shot_label" value={draft.shot_label || ''} onChange={updateField} placeholder="dashboard interface" /></Field>
             <Field label="Display order"><input name="display_order" type="number" value={draft.display_order || 0} onChange={updateField} /></Field>
           </div>
           <Field label="Tech stack, comma separated"><input name="tech_stack" value={draft.tech_stack || ''} onChange={updateField} placeholder="React, Node.js, PostgreSQL" /></Field>
