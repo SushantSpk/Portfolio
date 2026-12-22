@@ -9,6 +9,7 @@ The project uses a React/Vite frontend, an Express backend, Supabase PostgreSQL/
 ## Features
 
 - Public responsive portfolio website with light and dark themes
+- Motion on load, scroll and hover that switches off for visitors who prefer reduced motion
 - Home page pre-rendered at build time, with link-preview tags and structured data
 - Supabase-authenticated admin dashboard, with the admin check done on the server
 - One-hour protected admin session timeout
@@ -30,7 +31,7 @@ Frontend:
 - React Router
 - Axios
 - Supabase JavaScript client (admin only)
-- CSS, with the Manrope font self-hosted
+- CSS, with the Archivo variable font self-hosted
 - Vitest and Testing Library for tests
 
 Backend:
@@ -170,10 +171,10 @@ npm test --prefix server
 | --- | --- |
 | Name, role, bio, location, email, photo, résumé link | Admin dashboard, Profile |
 | Projects, screenshots and project links | Admin dashboard, Projects |
-| About text, experience, skills, services, contact heading, social links, page title and description | `client/src/content/site.js` |
+| About text, experience, the moving band, skills, services, contact heading, social links, page title and description | `client/src/content/site.js` |
 | Content shown if the API can't be reached | `client/src/data/fallbackData.js` |
-| Colours, spacing and type | Tokens at the top of `client/src/styles.css` |
-| Favicon and link-preview image | `npm run brand-assets --prefix client` (uses the name and role in `fallbackData.js`) |
+| Colours, spacing and type (site and admin) | Tokens at the top of `client/src/styles.css` |
+| Favicon and link-preview image | `npm run brand-assets --prefix client` (uses the name and role in `fallbackData.js`, and your current job and the moving band in `site.js`) |
 
 Project links only appear on the site when they are full `https://` addresses, so placeholders such as `#contact` stay hidden.
 

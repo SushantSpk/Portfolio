@@ -1,36 +1,74 @@
 import { isImageUrl } from '../utils/links.js'
 import { projectLinks, projectTags, sortProjects } from '../utils/projects.js'
-import { ArrowUpRightIcon } from './Icons.jsx'
+import { ArrowUpRightIcon, PlusIcon } from './Icons.jsx'
+import SplitText from './SplitText.jsx'
+
+const TONES = ['accent', 'ink', 'accent-2']
+const pad = (value) => String(value).padStart(2, '0')
+// Length of the longest word, used to size the poster text so it never breaks mid-word.
+const longestWord = (text) => Math.max(...String(text).split(/\s+/).map((word) => [...word].length), 2)
 
 export default function Projects({ projects }) {
   const ordered = sortProjects(projects)
 
   return (
-    <section className="section" id="work" aria-labelledby="work-title">
-      <div className="wrap split">
-        <h2 className="section-title" id="work-title">Selected work</h2>
-        <ul className="work-list">
-          {ordered.map((project) => (
-            <ProjectItem project={project} key={project.id || project.title} />
+    <section className="section work" id="work" aria-labelledby="work-title">
+      <div className="wrap">
+        <div className="section-head">
+          <h2 className="section-title" id="work-title" aria-label="Selected work" data-reveal="split">
+            <SplitText text="Selected work" />
+          </h2>
+          <p className="section-count label" data-reveal="up">{pad(ordered.length)} {ordered.length === 1 ? 'project' : 'projects'}</p>
+        </div>
+        <ol className="work-list">
+          {ordered.map((project, index) => (
+            <li className="work-card" style={{ '--i': index }} data-reveal="up" key={project.id || project.title}>
+              <ProjectCard project={project} index={index} total={ordered.length} />
+            </li>
           ))}
-        </ul>
+        </ol>
       </div>
     </section>
   )
 }
 
-function ProjectItem({ project }) {
+// One project as it appears on the site; the admin uses it as a live preview.
+export function ProjectCard({ project, index = 0, total = 1 }) {
   const tags = projectTags(project.tech_stack)
   const links = projectLinks(project)
   const hasImage = isImageUrl(project.image_url)
 
   return (
-    <li className={`work-item${hasImage ? ' has-media' : ''}`}>
-      <div className="work-body">
-        <div className="work-heading">
-          <h3>{project.title}</h3>
-          {project.category && <span className="work-category">{project.category}</span>}
-        </div>
+    <article className="work-card-inner">
+      <div className="work-media">
+        {hasImage ? (
+          <img
+            src={project.image_url}
+            alt={`Screenshot of ${project.title}`}
+            width="1600"
+            height="1000"
+            loading="lazy"
+            decoding="async"
+          />
+        ) : (
+          // Until a screenshot is uploaded, the card shows the project's category as a poster.
+          <div className="work-poster" data-tone={TONES[index % TONES.length]} aria-hidden="true">
+            <span className="poster-top label">
+              <span>{pad(index + 1)}</span>
+              <PlusIcon />
+            </span>
+            <span className="poster-word" style={{ '--len': longestWord(project.category || project.title) }}>
+              {project.category || project.title}
+            </span>
+          </div>
+        )}
+      </div>
+      <div className="work-info">
+        <p className="work-index label">
+          <span>{pad(index + 1)} / {pad(total)}</span>
+          {project.category && <span>{project.category}</span>}
+        </p>
+        <h3>{project.title}</h3>
         {project.description && <p className="work-desc">{project.description}</p>}
         {tags.length > 0 && (
           <ul className="tag-list" aria-label="Built with">
@@ -49,18 +87,6 @@ function ProjectItem({ project }) {
           </div>
         )}
       </div>
-      {hasImage && (
-        <figure className="work-media">
-          <img
-            src={project.image_url}
-            alt={`Screenshot of ${project.title}`}
-            width="1600"
-            height="1000"
-            loading="lazy"
-            decoding="async"
-          />
-        </figure>
-      )}
-    </li>
+    </article>
   )
 }

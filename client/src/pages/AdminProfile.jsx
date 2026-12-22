@@ -2,13 +2,21 @@ import { useEffect, useState } from 'react'
 import { saveProfile, uploadAsset } from '../api/adminApi.js'
 import { getProfile } from '../api/portfolioApi.js'
 import AdminLayout from '../components/AdminLayout.jsx'
-import { fallbackProfile } from '../data/fallbackData.js'
+import { Field, Notice, UploadButton } from '../components/AdminUi.jsx'
+import HeroName from '../components/HeroName.jsx'
+import { profileToForm } from '../utils/adminForms.js'
+import { isExternalUrl } from '../utils/links.js'
+import { profilePhoto } from '../utils/photo.js'
+
+// Uploads are stored as small WebP files. Photos from before that are the original, heavy files.
+const isOldUpload = (url) => isExternalUrl(url) && !/\.webp(\?|$)/i.test(url)
 
 export default function AdminProfile() {
-  const [profile, setProfile] = useState(fallbackProfile)
+  const [profile, setProfile] = useState(() => profileToForm(null))
+  // The form stays locked until the saved profile has loaded, so it can't be overwritten by accident.
+  const [loadState, setLoadState] = useState('loading')
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
 
@@ -18,11 +26,11 @@ export default function AdminProfile() {
     async function loadProfile() {
       try {
         const data = await getProfile()
-        if (active && data) setProfile({ ...fallbackProfile, ...data })
+        if (!active) return
+        setProfile(profileToForm(data))
+        setLoadState('ready')
       } catch {
-        if (active) setError('Profile could not be loaded. You can still edit the fallback values.')
-      } finally {
-        if (active) setLoading(false)
+        if (active) setLoadState('failed')
       }
     }
 
@@ -34,26 +42,23 @@ export default function AdminProfile() {
   }, [])
 
   function updateField(event) {
+    const { name, value } = event.target
     setStatus('')
     setError('')
-    setProfile((current) => ({ ...current, [event.target.name]: event.target.value }))
+    setProfile((current) => ({ ...current, [name]: value }))
   }
 
-  async function uploadImage(event) {
-    const file = event.target.files?.[0]
-    if (!file) return
-
+  async function uploadImage(file) {
     setUploading(true)
-    setStatus('Uploading profile image...')
+    setStatus('')
     setError('')
 
     try {
       const uploaded = await uploadAsset(file, 'profile')
       setProfile((current) => ({ ...current, profile_image_url: uploaded.publicUrl }))
-      setStatus('Image uploaded. Save the profile to publish it.')
+      setStatus('Photo uploaded. Save the profile to publish it.')
     } catch (uploadError) {
-      setError(uploadError.response?.data?.error || 'Profile image upload failed.')
-      setStatus('')
+      setError(uploadError.response?.data?.error || 'The photo could not be uploaded.')
     } finally {
       setUploading(false)
     }
@@ -66,81 +71,81 @@ export default function AdminProfile() {
     setStatus('')
 
     try {
-      const savedProfile = await saveProfile(profile)
-      setProfile({ ...fallbackProfile, ...savedProfile })
-      setStatus('Profile saved and ready for the public site.')
+      setProfile(profileToForm(await saveProfile(profile)))
+      setStatus('Saved. Your site shows the new details the next time it loads.')
     } catch (saveError) {
-      setError(saveError.response?.data?.error || 'Profile could not be saved.')
+      setError(saveError.response?.data?.error || 'The profile could not be saved.')
     } finally {
       setSaving(false)
     }
   }
 
+  const photo = profilePhoto(profile)
+
   return (
     <AdminLayout title="Profile">
-      <div className="admin-grid two admin-editor-grid">
-        <form className="admin-form glass admin-editor-form" onSubmit={handleSubmit}>
-          <div className="admin-form-head">
-            <div>
-              <span className="eyebrow">{loading ? 'Loading Profile' : 'Editable Profile'}</span>
-              <h2>Public identity</h2>
+      {loadState === 'failed' && (
+        <Notice tone="error">Your profile could not be loaded. Check that the server is running, then reload the page.</Notice>
+      )}
+
+      <div className="editor">
+        <form className="panel admin-form" onSubmit={handleSubmit} aria-label="Profile details">
+          <fieldset className="admin-fieldset" disabled={loadState !== 'ready'}>
+            <div className="admin-photo-row">
+              <img src={photo.small} alt="Your current photo" width="96" height="96" />
+              <div>
+                <div className="admin-image-row">
+                  <UploadButton onFile={uploadImage} disabled={uploading || loadState !== 'ready'}>
+                    {uploading ? 'Uploading...' : 'Upload photo'}
+                  </UploadButton>
+                  {profile.profile_image_url && (
+                    <button className="btn btn-ghost btn-sm" type="button" onClick={() => setProfile((current) => ({ ...current, profile_image_url: '' }))}>
+                      Use built-in photo
+                    </button>
+                  )}
+                </div>
+                <p className="admin-hint">JPG, PNG or WebP, up to 5 MB. It is resized and converted for you.</p>
+              </div>
             </div>
-            <span className="admin-mini-pill">{saving ? 'Saving' : 'Draft ready'}</span>
-          </div>
+            {isOldUpload(profile.profile_image_url) && (
+              <Notice tone="warning">This photo is stored at its original size, which slows your site down. Upload it again to fix that.</Notice>
+            )}
 
-          <section className="admin-form-section">
-            <h3>Identity</h3>
-            <div className="admin-field-grid two">
-              <Field label="Full name"><input name="full_name" value={profile.full_name || ''} onChange={updateField} required /></Field>
-              <Field label="Role"><input name="role" value={profile.role || ''} onChange={updateField} /></Field>
+            <div className="admin-field-row">
+              <Field label="Full name"><input name="full_name" value={profile.full_name} onChange={updateField} required minLength={2} maxLength={120} /></Field>
+              <Field label="Role"><input name="role" value={profile.role} onChange={updateField} maxLength={140} /></Field>
             </div>
-            <Field label="Bio"><textarea name="bio" value={profile.bio || ''} onChange={updateField} rows="5" /></Field>
-          </section>
-
-          <section className="admin-form-section">
-            <h3>Contact</h3>
-            <div className="admin-field-grid two">
-              <Field label="Location"><input name="location" value={profile.location || ''} onChange={updateField} /></Field>
-              <Field label="Email"><input name="email" type="email" value={profile.email || ''} onChange={updateField} /></Field>
+            <Field label="Bio" hint="Shown under your name on the first screen."><textarea name="bio" value={profile.bio} onChange={updateField} rows="4" maxLength={2000} /></Field>
+            <div className="admin-field-row">
+              <Field label="Location"><input name="location" value={profile.location} onChange={updateField} maxLength={120} /></Field>
+              <Field label="Email" hint="Shown in the contact section."><input name="email" type="email" value={profile.email} onChange={updateField} maxLength={140} /></Field>
             </div>
-            <Field label="Resume URL"><input name="resume_url" value={profile.resume_url || ''} onChange={updateField} /></Field>
-          </section>
+            <Field label="Résumé link" hint="Leave empty to hide it."><input name="resume_url" value={profile.resume_url} onChange={updateField} inputMode="url" placeholder="https://" /></Field>
+            <details className="admin-more">
+              <summary>Use a photo address instead</summary>
+              <Field label="Photo address"><input name="profile_image_url" value={profile.profile_image_url} onChange={updateField} inputMode="url" placeholder="https://" /></Field>
+            </details>
 
-          <section className="admin-form-section">
-            <h3>Media</h3>
-            <Field label="Profile image URL"><input name="profile_image_url" value={profile.profile_image_url || ''} onChange={updateField} /></Field>
-            <Field label="Upload profile image"><input type="file" accept="image/*" onChange={uploadImage} disabled={uploading} /></Field>
-          </section>
-
-          <button className="btn btn-primary" type="submit" disabled={saving || uploading}>{saving ? 'Saving profile...' : 'Save profile'}</button>
-          {status && <p className="sent-msg show" aria-live="polite">{status}</p>}
-          {error && <p className="form-error show" aria-live="polite">{error}</p>}
+            <div className="admin-form-actions">
+              <button className="btn btn-primary" type="submit" disabled={saving || uploading}>{saving ? 'Saving...' : 'Save profile'}</button>
+            </div>
+          </fieldset>
+          {status && <Notice>{status}</Notice>}
+          {error && <Notice tone="error">{error}</Notice>}
         </form>
 
-        <aside className="admin-card glass admin-profile-preview">
-          <span className="eyebrow">Live Preview</span>
-          <div className="profile-preview-photo">
-            {profile.profile_image_url ? <img src={profile.profile_image_url} alt="Profile preview" /> : <span>SS</span>}
+        <section className="admin-preview admin-preview--sticky" aria-labelledby="profile-preview-title">
+          <h2 className="label" id="profile-preview-title">On your site</h2>
+          <div className="mini-hero">
+            <HeroName as="p" text={profile.full_name || 'Your name'} />
+            <p className="label">{profile.role || 'Your role'}</p>
+            <div className="mini-hero-foot">
+              <p>{profile.bio || 'Your bio appears here as you type.'}</p>
+              <img src={photo.small} alt="" width="96" height="120" />
+            </div>
           </div>
-          <h2>{profile.full_name || 'Your name'}</h2>
-          <p className="profile-preview-role">{profile.role || 'Your role'}</p>
-          <p>{profile.bio || 'Your public bio will preview here as you type.'}</p>
-          <div className="profile-preview-facts">
-            <span>{profile.location || 'Location'}</span>
-            <span>{profile.email || 'Email'}</span>
-            <span>{profile.resume_url || 'Resume URL'}</span>
-          </div>
-        </aside>
+        </section>
       </div>
     </AdminLayout>
-  )
-}
-
-function Field({ label, children }) {
-  return (
-    <label className="admin-field">
-      <span>{label}</span>
-      {children}
-    </label>
   )
 }

@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react'
 import { getProfile, getProjects } from '../api/portfolioApi.js'
 import About from '../components/About.jsx'
 import Contact from '../components/Contact.jsx'
-import Experience from '../components/Experience.jsx'
 import Footer from '../components/Footer.jsx'
 import Hero from '../components/Hero.jsx'
 import Navbar from '../components/Navbar.jsx'
 import Projects from '../components/Projects.jsx'
 import Services from '../components/Services.jsx'
-import Skills from '../components/Skills.jsx'
+import Ticker from '../components/Ticker.jsx'
 import { fallbackProfile, fallbackProjects } from '../data/fallbackData.js'
+import usePageMotion from '../hooks/usePageMotion.js'
 
 function initialProfile(initialData) {
   return { ...fallbackProfile, ...(initialData?.profile || {}) }
@@ -60,16 +60,17 @@ export default function PortfolioPage({ initialData }) {
     }
   }, [])
 
+  usePageMotion(projects)
+
   return (
     <>
       <a className="skip-link" href="#main">Skip to content</a>
       <Navbar profile={profile} />
       <main id="main" tabIndex={-1}>
-        <Hero profile={profile} />
+        <Hero profile={profile} projects={projects} />
+        <Ticker />
         <Projects projects={projects} />
         <About profile={profile} />
-        <Experience resumeUrl={profile.resume_url} />
-        <Skills />
         <Services />
         <Contact profile={profile} />
       </main>

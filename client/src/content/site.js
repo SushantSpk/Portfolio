@@ -17,9 +17,13 @@ export const site = {
 }
 
 export const hero = {
-  // Shown under your location in the first screen. Leave empty to hide it.
+  // Shown next to your location in the first screen. Leave empty to hide it.
   availability: 'Available for select projects',
 }
+
+// What you do, in a few words each. Shown in the moving band under the first screen and on the
+// cards that swing around in it. Keep every item true.
+export const disciplines = ['AI automation', 'Web development', 'Meta Ads', 'Workflow consulting', 'Video editing']
 
 export const about = {
   // Your own words about how you work and what you care about. One idea per paragraph.
@@ -29,8 +33,16 @@ export const about = {
 }
 
 // Newest first. The section is hidden when this list is empty.
+// `url` is optional: when it is set, the organisation name links to it.
 // Replace the placeholder organisation names with real ones before publishing.
 export const experience = [
+  {
+    // Add the year you started, for example '2025 - Present'.
+    period: 'Present',
+    role: 'Marketing and Meta Ads Head',
+    organization: 'Avernek Technologies Pvt. Ltd.',
+    url: 'https://avernek.com',
+  },
   {
     period: '2024 - Present',
     role: 'Founder & Lead Engineer',
@@ -60,10 +72,8 @@ export const experience = [
 export const skills = [
   { group: 'AI & automation', tools: ['LLM agents', 'RAG', 'OpenAI', 'n8n', 'Make', 'Zapier'] },
   { group: 'Full-stack development', tools: ['React', 'TypeScript', 'Node.js', 'Python', 'PostgreSQL'] },
-  { group: 'APIs & integrations', tools: ['REST', 'GraphQL', 'Webhooks', 'SDKs'] },
   { group: 'Architecture & infrastructure', tools: ['System design', 'Docker', 'CI/CD', 'AWS'] },
   { group: 'Business systems', tools: ['CRM', 'ERP', 'Reporting', 'Process mapping'] },
-  { group: 'Product design', tools: ['Figma', 'UX', 'Prototyping'] },
   { group: 'Video editing', tools: ['Premiere', 'After Effects'] },
 ]
 
@@ -86,8 +96,8 @@ export const services = [
 ]
 
 export const contact = {
-  heading: 'Need something built or automated?',
-  intro: "Tell me about the problem you want to solve. I'll reply within a day.",
+  heading: 'Let’s talk',
+  intro: 'Need something built or automated? Tell me about the problem you want to solve. I’ll reply within a day.',
 }
 
 // Removed from the page because they could not be backed up:

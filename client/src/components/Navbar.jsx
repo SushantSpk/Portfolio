@@ -1,33 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
-import { initialsOf } from '../utils/links.js'
-import { CloseIcon, MenuIcon, MoonIcon, SunIcon } from './Icons.jsx'
+import { site } from '../content/site.js'
+import { initialsOf, isExternalUrl } from '../utils/links.js'
+import { ArrowUpRightIcon, CloseIcon, MenuIcon } from './Icons.jsx'
+import RollLabel from './RollLabel.jsx'
+import ThemeToggle from './ThemeToggle.jsx'
 
 const links = [
-  ['#work', 'Work'],
-  ['#about', 'About'],
-  ['#experience', 'Experience'],
-  ['#skills', 'Skills'],
-  ['#services', 'Services'],
+  ['work', 'Work'],
+  ['about', 'About'],
+  ['services', 'Services'],
+  ['contact', 'Contact'],
 ]
 
-// Must match the key read by the inline script in index.html.
-const THEME_STORAGE_KEY = 'ss-theme'
-
-function toggleTheme() {
-  const root = document.documentElement
-  const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light'
-  root.setAttribute('data-theme', next)
-  try {
-    localStorage.setItem(THEME_STORAGE_KEY, next)
-  } catch {
-    // Private browsing can block storage; the theme still applies for this visit.
-  }
-}
+const DESKTOP_QUERY = '(min-width: 901px)'
 
 export default function Navbar({ profile }) {
   const [scrolled, setScrolled] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const navRef = useRef(null)
+  const [active, setActive] = useState('')
+  const pillRef = useRef(null)
+  const indicatorRef = useRef(null)
+  const menuButtonRef = useRef(null)
+  const firstMenuLinkRef = useRef(null)
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8)
@@ -36,48 +30,89 @@ export default function Navbar({ profile }) {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
+  // Highlight the link of the section that crosses the middle of the screen.
+  useEffect(() => {
+    const targets = ['top', ...links.map(([id]) => id)].map((id) => document.getElementById(id)).filter(Boolean)
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) setActive(entry.target.id === 'top' ? '' : entry.target.id)
+        }
+      },
+      { rootMargin: '-45% 0px -50% 0px' },
+    )
+    targets.forEach((target) => observer.observe(target))
+    return () => observer.disconnect()
+  }, [])
+
+  // Slide the pill behind the active link.
+  useEffect(() => {
+    const indicator = indicatorRef.current
+    const link = active ? pillRef.current?.querySelector(`a[href="#${active}"]`) : null
+    if (!indicator) return
+    if (!link) {
+      indicator.classList.remove('is-visible')
+      return
+    }
+    indicator.style.setProperty('--x', `${link.offsetLeft}px`)
+    indicator.style.setProperty('--w', `${link.offsetWidth}px`)
+    indicator.classList.add('is-visible')
+  }, [active])
+
+  // While the full-screen menu is open: lock page scroll, keep focus inside it, close on Escape.
   useEffect(() => {
     if (!menuOpen) return undefined
-    const close = () => setMenuOpen(false)
+    const behind = [document.getElementById('main'), document.querySelector('.footer')].filter(Boolean)
+    behind.forEach((element) => { element.inert = true })
+    document.documentElement.classList.add('menu-open')
+    firstMenuLinkRef.current?.focus()
+
     const onKey = (event) => {
-      if (event.key === 'Escape') close()
+      if (event.key !== 'Escape') return
+      setMenuOpen(false)
+      menuButtonRef.current?.focus()
     }
-    const onPointer = (event) => {
-      if (navRef.current && !navRef.current.contains(event.target)) close()
+    const desktop = window.matchMedia(DESKTOP_QUERY)
+    const onResize = () => {
+      if (desktop.matches) setMenuOpen(false)
     }
     document.addEventListener('keydown', onKey)
-    document.addEventListener('pointerdown', onPointer)
+    desktop.addEventListener('change', onResize)
     return () => {
+      behind.forEach((element) => { element.inert = false })
+      document.documentElement.classList.remove('menu-open')
       document.removeEventListener('keydown', onKey)
-      document.removeEventListener('pointerdown', onPointer)
+      desktop.removeEventListener('change', onResize)
     }
   }, [menuOpen])
 
   const closeMenu = () => setMenuOpen(false)
 
   return (
-    <header ref={navRef} className={`nav${scrolled ? ' is-scrolled' : ''}${menuOpen ? ' is-open' : ''}`}>
+    <header className={`nav${scrolled ? ' is-scrolled' : ''}`}>
       <div className="wrap nav-inner">
-        <a href="#top" className="brand">
+        <a href="#top" className="brand" onClick={closeMenu}>
           <span className="brand-mark" aria-hidden="true">{initialsOf(profile.full_name)}</span>
           <span className="brand-name">{profile.full_name}</span>
         </a>
-        <nav className="nav-links" aria-label="Sections">
-          {links.map(([href, label]) => (
-            <a href={href} key={href}>{label}</a>
+        <nav className="nav-pill" aria-label="Sections" ref={pillRef}>
+          <span className="nav-indicator" ref={indicatorRef} aria-hidden="true" />
+          {links.map(([id, label]) => (
+            <a href={`#${id}`} key={id} aria-current={active === id ? 'location' : undefined}>{label}</a>
           ))}
         </nav>
         <div className="nav-actions">
-          <button className="icon-btn theme-toggle" type="button" onClick={toggleTheme} aria-label="Switch between light and dark theme">
-            <MoonIcon className="i-moon" />
-            <SunIcon className="i-sun" />
-          </button>
-          <a href="#contact" className="btn btn-primary nav-cta">Get in touch</a>
+          <ThemeToggle />
+          <a href="#contact" className="btn btn-primary nav-cta">
+            <RollLabel>Let&apos;s talk</RollLabel>
+            <ArrowUpRightIcon />
+          </a>
           <button
+            ref={menuButtonRef}
             className="icon-btn nav-burger"
             type="button"
             aria-expanded={menuOpen}
-            aria-controls="mobile-menu"
+            aria-controls="site-menu"
             aria-label={menuOpen ? 'Close menu' : 'Open menu'}
             onClick={() => setMenuOpen((open) => !open)}
           >
@@ -85,12 +120,34 @@ export default function Navbar({ profile }) {
           </button>
         </div>
       </div>
-      <nav className="mobile-menu" id="mobile-menu" aria-label="Sections" hidden={!menuOpen}>
-        {links.map(([href, label]) => (
-          <a href={href} key={href} onClick={closeMenu}>{label}</a>
-        ))}
-        <a href="#contact" className="btn btn-primary" onClick={closeMenu}>Get in touch</a>
-      </nav>
+
+      <div className={`menu${menuOpen ? ' is-open' : ''}`} id="site-menu" inert={!menuOpen}>
+        <nav className="menu-links" aria-label="Sections">
+          {links.map(([id, label], index) => (
+            <a
+              href={`#${id}`}
+              key={id}
+              className="menu-link"
+              style={{ '--i': index }}
+              onClick={closeMenu}
+              ref={index === 0 ? firstMenuLinkRef : undefined}
+            >
+              {label}
+            </a>
+          ))}
+        </nav>
+        <div className="menu-foot">
+          <a href="#contact" className="btn btn-primary" onClick={closeMenu}>
+            <RollLabel>Let&apos;s talk</RollLabel>
+            <ArrowUpRightIcon />
+          </a>
+          {isExternalUrl(site.social.linkedin) && (
+            <a className="text-link" href={site.social.linkedin} target="_blank" rel="noopener noreferrer">
+              LinkedIn<span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          )}
+        </div>
+      </div>
     </header>
   )
 }

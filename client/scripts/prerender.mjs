@@ -5,7 +5,7 @@
 //   4. writes admin.html (the shell for /admin routes), 404.html, robots.txt and sitemap.xml,
 //   5. stops the build if the Content-Security-Policy no longer allows the inline theme script.
 import { createHash } from 'node:crypto'
-import { access, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -94,6 +94,15 @@ async function exists(file) {
   }
 }
 
+// The display font draws the name on the first screen. Preloading it starts the download with the
+// HTML instead of after the stylesheet, so the name appears in its real face sooner.
+async function fontPreloadTag() {
+  const files = await readdir(path.join(distDir, 'assets'))
+  const font = files.find((file) => /^archivo-latin-standard-normal-[\w-]+\.woff2$/.test(file))
+  if (!font) warn('the Archivo font file was not found; it will not be preloaded.')
+  return font ? `<link rel="preload" href="/assets/${font}" as="font" type="font/woff2" crossorigin />` : ''
+}
+
 function headTags({ site, profile, siteUrl }) {
   const title = escapeHtml(site.title)
   const description = escapeHtml(site.description)
@@ -141,11 +150,11 @@ function notFoundPage(name) {
     <title>Page not found - ${escapeHtml(name)}</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <style>
-      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0e0f12; color: #f1f0ee; font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0b0b0d; color: #f3f2ee; font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
       main { padding: 24px; text-align: center; }
       h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: -0.02em; }
-      p { margin: 0 0 24px; color: #a3a19b; }
-      a { color: #f28c4b; font-weight: 600; }
+      p { margin: 0 0 24px; color: #a6a5a0; }
+      a { color: #c5f04a; font-weight: 600; }
     </style>
   </head>
   <body>
@@ -205,7 +214,7 @@ async function main() {
 
   const appHtml = ssr.render(initialData)
   const page = template
-    .replace('<!--app-head-->', headTags({ site: ssr.site, profile, siteUrl }))
+    .replace('<!--app-head-->', [await fontPreloadTag(), headTags({ site: ssr.site, profile, siteUrl })].filter(Boolean).join('\n    '))
     .replace(
       '<div id="root"><!--app-html--></div>',
       `<div id="root">${appHtml}</div>\n    <script type="application/json" id="initial-data">${jsonForScript(initialData)}</script>`,

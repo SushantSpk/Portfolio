@@ -77,10 +77,10 @@ export default function ProtectedRoute({ children }) {
 
   if (state.status === 'loading') {
     return (
-      <div className="admin-shell admin-guard-shell">
-        <div className="admin-card glass admin-guard-card">
+      <div className="admin-guard" role="status">
+        <div>
           <span className="admin-loader" aria-hidden="true" />
-          Checking admin session...
+          <p>Checking that you are signed in...</p>
         </div>
       </div>
     )
@@ -88,9 +88,9 @@ export default function ProtectedRoute({ children }) {
 
   if (state.status === 'unreachable') {
     return (
-      <div className="admin-shell admin-guard-shell">
-        <div className="admin-card glass admin-guard-card" role="alert">
-          <p>The API did not answer, so your admin session could not be checked.</p>
+      <div className="admin-guard" role="alert">
+        <div>
+          <p>The server did not answer, so your sign-in could not be checked.</p>
           <button
             className="btn btn-ghost"
             type="button"

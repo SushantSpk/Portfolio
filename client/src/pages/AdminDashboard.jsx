@@ -1,85 +1,101 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getProjects } from '../api/portfolioApi.js'
 import { getMessages } from '../api/messageApi.js'
+import { getProjects } from '../api/portfolioApi.js'
 import AdminLayout from '../components/AdminLayout.jsx'
+import { Notice } from '../components/AdminUi.jsx'
+import { formatWhen } from '../utils/dates.js'
+import { isImageUrl } from '../utils/links.js'
+
+const LATEST_COUNT = 5
 
 export default function AdminDashboard() {
-  const [stats, setStats] = useState({ projects: 0, unread: 0, replied: 0, totalMessages: 0 })
+  // null means "not loaded", so a failed request never shows up as a zero.
+  const [projects, setProjects] = useState(null)
+  const [messages, setMessages] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   useEffect(() => {
     let active = true
 
-    async function loadStats() {
-      try {
-        const [projects, messages] = await Promise.all([getProjects(), getMessages()])
-        if (!active) return
-
-        setStats({
-          projects: projects.length,
-          unread: messages.filter((message) => message.status === 'unread').length,
-          replied: messages.filter((message) => message.status === 'replied').length,
-          totalMessages: messages.length,
-        })
-      } catch {
-        if (active) setError('Dashboard data could not be loaded. Check backend, Supabase, and admin session.')
-      } finally {
-        if (active) setLoading(false)
-      }
+    async function load() {
+      const [projectsResult, messagesResult] = await Promise.allSettled([getProjects(), getMessages()])
+      if (!active) return
+      if (projectsResult.status === 'fulfilled') setProjects(projectsResult.value)
+      if (messagesResult.status === 'fulfilled') setMessages(messagesResult.value)
+      const failed = [
+        projectsResult.status === 'rejected' && 'projects',
+        messagesResult.status === 'rejected' && 'messages',
+      ].filter(Boolean)
+      if (failed.length > 0) setError(`Your ${failed.join(' and ')} could not be loaded. Check that the server is running, then reload the page.`)
+      setLoading(false)
     }
 
-    loadStats()
+    load()
 
     return () => {
       active = false
     }
   }, [])
 
+  const unread = messages?.filter((message) => message.status === 'unread').length
+  const replied = messages?.filter((message) => message.status === 'replied').length
+  const withoutScreenshot = projects?.filter((project) => !isImageUrl(project.image_url)).length
+
   return (
     <AdminLayout title="Dashboard">
-      <section className="admin-hero glass">
-        <div>
-          <span className="admin-kicker">Live CMS overview</span>
-          <h2>Your portfolio control room is online.</h2>
-          <p>Review message activity, keep projects fresh, and update your public profile without touching code.</p>
-        </div>
-        <div className="admin-hero-actions">
-          <Link className="btn btn-primary" to="/admin/projects">Manage projects</Link>
-          <Link className="btn btn-ghost" to="/admin/messages">Open inbox</Link>
-        </div>
-      </section>
+      {error && <Notice tone="error">{error}</Notice>}
 
-      {error && <p className="form-error show admin-page-error" aria-live="polite">{error}</p>}
-
-      <div className="admin-grid admin-stat-grid">
-        <Stat label="Projects" value={stats.projects} meta="Published project records" loading={loading} />
-        <Stat label="Unread messages" value={stats.unread} meta={`${stats.totalMessages} total messages`} loading={loading} tone="warning" />
-        <Stat label="Replied messages" value={stats.replied} meta="Messages marked replied" loading={loading} tone="success" />
+      <div className="stat-grid">
+        <Stat to="/admin/messages" label="Unread messages" value={unread} loading={loading} tone={unread > 0 ? 'accent' : undefined}>
+          {unread > 0 ? 'Waiting for you' : 'All caught up'}
+        </Stat>
+        <Stat to="/admin/messages" label="All messages" value={messages?.length} loading={loading}>
+          {replied} replied
+        </Stat>
+        <Stat to="/admin/projects" label="Projects" value={projects?.length} loading={loading} tone="accent-2">
+          {withoutScreenshot > 0 ? `${withoutScreenshot} without a screenshot` : 'All have screenshots'}
+        </Stat>
       </div>
 
-      <section className="admin-card glass admin-quick-panel">
-        <div>
-          <span className="eyebrow">Next Actions</span>
-          <h2>Keep the portfolio current</h2>
+      <section className="panel" aria-labelledby="latest-title">
+        <div className="panel-head">
+          <h2 id="latest-title">Latest messages</h2>
+          <Link className="text-link" to="/admin/messages">Open inbox</Link>
         </div>
-        <div className="admin-quick-actions">
-          <Link to="/admin/profile">Update profile</Link>
-          <Link to="/admin/projects">Add project</Link>
-          <Link to="/admin/messages">Reply to leads</Link>
-        </div>
+        {loading && <p className="admin-empty">Loading messages...</p>}
+        {messages?.length === 0 && <p className="admin-empty">No messages yet. Anything sent through your contact form appears here.</p>}
+        {messages?.length > 0 && (
+          <ul className="latest-list">
+            {messages.slice(0, LATEST_COUNT).map((message) => (
+              <li key={message.id}>
+                <Link to="/admin/messages" state={{ messageId: message.id }}>
+                  <span className="latest-top">
+                    {message.status === 'unread' && <span className="unread-dot"><span className="sr-only">Unread: </span></span>}
+                    <strong>{message.name}</strong>
+                    {message.company && <span className="latest-company">{message.company}</span>}
+                    <time dateTime={message.created_at}>{formatWhen(message.created_at)}</time>
+                  </span>
+                  <span className="latest-text">{message.message}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </AdminLayout>
   )
 }
 
-function Stat({ label, value, meta, loading, tone = 'default' }) {
+function Stat({ to, label, value, loading, tone, children }) {
+  const ready = value !== undefined && value !== null
+
   return (
-    <article className={`admin-card glass admin-stat ${tone}`}>
-      <div className="fk">{label}</div>
-      <strong>{loading ? '...' : value}</strong>
-      <p>{loading ? 'Syncing with Supabase...' : meta}</p>
-    </article>
+    <Link className="stat" to={to} data-tone={tone}>
+      <span className="label">{label}</span>
+      <strong>{ready ? value : '–'}</strong>
+      <span className="stat-note">{ready ? children : loading ? 'Loading...' : 'Not available'}</span>
+    </Link>
   )
 }

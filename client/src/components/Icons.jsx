@@ -12,8 +12,24 @@ const base = {
 
 export function ArrowUpRightIcon() {
   return (
-    <svg {...base}>
+    <svg {...base} className="i-up-right">
       <path d="M7 17 17 7M8 7h9v9" />
+    </svg>
+  )
+}
+
+export function ArrowDownIcon() {
+  return (
+    <svg {...base} className="i-down">
+      <path d="M12 5v14M6 13l6 6 6-6" />
+    </svg>
+  )
+}
+
+export function PlusIcon() {
+  return (
+    <svg {...base}>
+      <path d="M12 4v16M4 12h16" />
     </svg>
   )
 }
@@ -74,6 +90,52 @@ export function GitHubIcon() {
   return (
     <svg {...base}>
       <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.9a3.4 3.4 0 0 0-1-2.6c3-.3 6-1.5 6-6.5a5 5 0 0 0-1.4-3.5 4.6 4.6 0 0 0-.1-3.5s-1.1-.3-3.5 1.3a12 12 0 0 0-6 0C6.1 1.2 5 1.5 5 1.5a4.6 4.6 0 0 0-.1 3.5A5 5 0 0 0 3.5 8.5c0 5 3 6.2 6 6.5a3.4 3.4 0 0 0-1 2.6V22" />
+    </svg>
+  )
+}
+
+export function DashboardIcon() {
+  return (
+    <svg {...base}>
+      <rect x="3.5" y="3.5" width="7" height="9" rx="1.5" />
+      <rect x="13.5" y="3.5" width="7" height="5" rx="1.5" />
+      <rect x="13.5" y="11.5" width="7" height="9" rx="1.5" />
+      <rect x="3.5" y="15.5" width="7" height="5" rx="1.5" />
+    </svg>
+  )
+}
+
+export function ProjectsIcon() {
+  return (
+    <svg {...base}>
+      <path d="m12 3 9 5-9 5-9-5z" />
+      <path d="m3 12.5 9 5 9-5" />
+      <path d="m3 17 9 5 9-5" />
+    </svg>
+  )
+}
+
+export function ProfileIcon() {
+  return (
+    <svg {...base}>
+      <circle cx="12" cy="8" r="4.2" />
+      <path d="M4 20.5c.8-4 4-6 8-6s7.2 2 8 6" />
+    </svg>
+  )
+}
+
+export function UploadIcon() {
+  return (
+    <svg {...base}>
+      <path d="M12 16V4M7 9l5-5 5 5M4 20h16" />
+    </svg>
+  )
+}
+
+export function SignOutIcon() {
+  return (
+    <svg {...base}>
+      <path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" />
     </svg>
   )
 }
