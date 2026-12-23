@@ -7,6 +7,9 @@
    Tokens / Base / Shared controls / Sections / Motion / Responsive
    ============================================================ */
 
+/* How much of an outlined word is filled in. Registered so it can move smoothly. */
+@property --fill { syntax: "<percentage>"; inherits: true; initial-value: 100%; }
+
 /* ---------- Tokens ---------- */
 :root {
   --font-sans: "Archivo Variable", "Archivo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -28,10 +31,9 @@
   --paper: #f3f1ec;
 
   /* Brand colours. Both always carry ink text. --accent (lime) fills the main shapes and buttons,
-     --accent-2 (lilac) the moving band and every third card. --accent-hover is a lighter lime and
-     --accent-deep the same hue dark enough for links on light backgrounds. */
+     --accent-2 (lilac) the moving band, every third card and the fill of main buttons.
+     --accent-deep is the lime hue, dark enough for links on light backgrounds. */
   --accent: #c5f04a;
-  --accent-hover: #d6f87a;
   --accent-deep: #3f5f00;
   --accent-2: #c4b2ff;
   --on-accent: var(--ink);
@@ -56,7 +58,6 @@
   /* The bright accent reads well on dark, so links, buttons and the footer name use it directly. */
   --accent-text: var(--accent);
   --btn: var(--accent);
-  --btn-hover: var(--accent-hover);
   --btn-ink: var(--on-accent);
   --mark: var(--accent);
 
@@ -85,7 +86,6 @@
      ink with accent text, and the footer name is ink. */
   --accent-text: var(--accent-deep);
   --btn: var(--ink);
-  --btn-hover: #2b2b2f;
   --btn-ink: var(--accent);
   --mark: var(--text);
 
@@ -143,7 +143,8 @@ main:focus { outline: none; }
 
 /* ---------- Shared controls (also used by the admin pages) ---------- */
 .btn {
-  position: relative;
+  --arrow: 16px;
+  position: relative; isolation: isolate; overflow: clip;
   display: inline-flex; align-items: center; justify-content: center; gap: 10px;
   min-height: 48px; padding: 0 22px;
   border: 1px solid transparent; border-radius: 999px;
@@ -151,17 +152,47 @@ main:focus { outline: none; }
   white-space: nowrap;
   transition: background-color 0.3s var(--ease), border-color 0.3s var(--ease), color 0.3s var(--ease), transform 0.3s var(--ease);
 }
-.btn svg { width: 16px; height: 16px; flex: none; transition: transform 0.5s var(--ease-out); }
-.btn-primary { background: var(--btn); color: var(--btn-ink); }
-.btn-primary:hover { background: var(--btn-hover); }
+.btn svg { width: 16px; height: 16px; flex: none; }
+/* No border here: the fill below stops at the inside of one and would leave a thin rim. */
+.btn-primary { border: 0; background: var(--btn); color: var(--btn-ink); }
 .btn-ghost { border-color: var(--line-strong); color: var(--text); }
 .btn-ghost:hover { border-color: var(--text); }
 .btn:active { transform: scale(0.97); }
 .btn:disabled { opacity: 0.6; cursor: not-allowed; }
-.btn:hover svg.i-up-right { transform: translate(2px, -2px); }
-.btn:hover svg.i-down { transform: translateY(3px); }
 
-/* Button text that rolls up to a copy of itself on hover. */
+/* Colour pour: lilac floods a main button from where the pointer enters and drains where it
+   leaves. pour.js sets the spot; without it the colour starts from the middle. */
+.btn-primary::before {
+  content: ""; position: absolute; z-index: -1;
+  left: var(--x, 50%); top: var(--y, 50%);
+  width: calc(var(--d, 240px) * 2); aspect-ratio: 1; border-radius: 50%;
+  background: var(--accent-2);
+  translate: -50% -50%; scale: 0;
+  transition: scale 0.65s var(--ease-out);
+}
+/* Once full, the button itself turns lilac too, so its own colour cannot show at the curved ends. */
+@keyframes pour-settle { to { background-color: var(--accent-2); } }
+.btn-primary:focus-visible { color: var(--on-accent); animation: pour-settle 0.01s 0.5s forwards; }
+.btn-primary:focus-visible::before { scale: 1; }
+@media (hover: hover) {
+  .btn-primary:not(:disabled):hover { color: var(--on-accent); animation: pour-settle 0.01s 0.5s forwards; }
+  .btn-primary:not(:disabled):hover::before { scale: 1; }
+}
+
+/* Arrow swap: the arrow leaves in the direction it points and a fresh one follows it in.
+   Set --arrow on the parent to size it. */
+.arrow { position: relative; display: inline-block; flex: none; width: var(--arrow, 16px); height: var(--arrow, 16px); overflow: clip; }
+span.arrow svg { --away: translate(110%, -110%); --waiting: translate(-110%, 110%); position: absolute; inset: 0; width: 100%; height: 100%; transition: transform 0.5s var(--ease-out); }
+span.arrow--down svg { --away: translateY(110%); --waiting: translateY(-110%); }
+span.arrow svg + svg { transform: var(--waiting); }
+:is(a, button):focus-visible .arrow svg:first-child { transform: var(--away); }
+:is(a, button):focus-visible .arrow svg + svg { transform: none; transition-delay: 0.07s; }
+@media (hover: hover) {
+  :is(a, button, .service):hover .arrow svg:first-child { transform: var(--away); }
+  :is(a, button, .service):hover .arrow svg + svg { transform: none; transition-delay: 0.07s; }
+}
+
+/* Text of outlined buttons rolls up to a copy of itself on hover. */
 .roll-label { position: relative; display: inline-block; overflow: hidden; vertical-align: top; }
 .roll-label > span,
 .roll-label::after { display: block; transition: transform 0.55s var(--ease-out); }
@@ -176,6 +207,7 @@ main:focus { outline: none; }
 .btn:focus-visible .roll-label::after { transform: translateY(0); }
 
 .text-link {
+  --arrow: 15px;
   display: inline-flex; align-items: center; gap: 6px;
   color: var(--accent-text); font-weight: 600;
   padding-bottom: 2px;
@@ -183,7 +215,6 @@ main:focus { outline: none; }
   transition: background-size 0.45s var(--ease-out);
 }
 .text-link:hover { background-size: 100% 1px; }
-.text-link svg { width: 15px; height: 15px; flex: none; }
 
 .icon-btn {
   width: 44px; height: 44px; flex: none;
@@ -438,6 +469,7 @@ main:focus { outline: none; }
   left: calc(var(--cw) / -2); top: calc(var(--ch) / -2);
   width: var(--cw); height: var(--ch);
   transform: rotate(var(--a)) translateY(calc(var(--r) * -1));
+  perspective: 800px;
   pointer-events: auto;
 }
 .wheel-face {
@@ -449,9 +481,21 @@ main:focus { outline: none; }
   border-radius: clamp(14px, 2vh, 20px);
   background: var(--face-bg); color: var(--face-ink);
   box-shadow: 0 28px 48px -26px rgba(0, 0, 0, 0.6), inset 0 0 0 1px var(--face-line, transparent);
+  /* Lean and light: --tx, --ty and --glow follow the mouse (see LeaningCard in HeroWheel.jsx). */
+  transform: rotateX(calc(var(--ty, 0) * -10deg)) rotateY(calc(var(--tx, 0) * 12deg));
+  pointer-events: none;
   transition: translate 0.5s var(--ease-out);
 }
 .wheel-card:hover .wheel-face { translate: 0 -14px; }
+.wheel-face::before {
+  content: ""; position: absolute; z-index: 2; inset: 0; border-radius: inherit;
+  background: radial-gradient(circle at calc(50% + var(--tx, 0) * 50%) calc(50% + var(--ty, 0) * 50%), rgba(255, 255, 255, var(--light, 0.45)), transparent 70%);
+  opacity: var(--glow, 0);
+}
+.wheel-face:is([data-tone="ink"], .wheel-face--photo, .wheel-face--image) { --light: 0.18; }
+/* The text shifts a little further than the card, so it seems to float above it. */
+.wheel-word,
+.wheel-title { translate: calc(var(--tx, 0) * 6px) calc(var(--ty, 0) * 5px); }
 .wheel-face[data-tone="accent"] { --face-bg: var(--accent); --face-ink: var(--on-accent); }
 .wheel-face[data-tone="ink"] { --face-bg: var(--ink); --face-ink: var(--paper); --face-line: rgba(255, 255, 255, 0.1); }
 .wheel-face[data-tone="accent-2"] { --face-bg: var(--accent-2); --face-ink: var(--on-accent); }
@@ -489,11 +533,11 @@ main:focus { outline: none; }
 .badge-ring { position: absolute; inset: 0; width: 100%; height: 100%; }
 .badge-ring text { fill: currentColor; font-size: 10.5px; font-weight: 700; font-stretch: 112%; letter-spacing: 0.16em; }
 .badge-arrow {
+  --arrow: 40%;
   width: 42%; height: 42%; border-radius: 50%;
   display: grid; place-items: center;
   background: var(--accent); color: var(--on-accent);
 }
-.badge-arrow svg { width: 40%; height: 40%; }
 
 /* ---------- Ticker ---------- */
 .ticker-wrap { overflow: clip; padding-block: clamp(16px, 2vw, 28px); }
@@ -551,10 +595,17 @@ main:focus { outline: none; }
   font-size: min(160px, calc((100cqi - 2 * clamp(22px, 3vw, 40px)) / (var(--len) * 0.9))); font-weight: 900; font-stretch: 125%;
   line-height: 0.84; letter-spacing: -0.02em; text-transform: uppercase;
   overflow-wrap: anywhere;
-  transition: transform 1s var(--ease-out);
-  transform-origin: 0 100%;
+  /* An outline with the solid word on top of it, shown from the left up to --fill. */
+  position: relative; width: fit-content;
+  color: transparent; -webkit-text-stroke: clamp(1.5px, 0.028em, 3px) var(--poster-ink);
 }
-.work-card:hover .poster-word { transform: scale(1.04); }
+.poster-word::after {
+  content: attr(data-word);
+  content: attr(data-word) / "";
+  position: absolute; inset: 0;
+  color: var(--poster-ink);
+  clip-path: inset(-0.1em calc(100% - var(--fill)) -0.1em 0);
+}
 .work-info { display: flex; flex-direction: column; gap: 16px; padding: clamp(24px, 3.2vw, 44px); }
 .work-index { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--text-faint); }
 .work-info h3 {
@@ -640,20 +691,20 @@ main:focus { outline: none; }
 .service-includes li { position: relative; padding-left: 20px; }
 .service-includes li::before { content: ""; position: absolute; left: 0; top: 0.8em; width: 10px; height: 1.5px; background: currentColor; opacity: 0.6; }
 .service-cta {
+  --arrow: 20px;
   align-self: center;
   width: 58px; height: 58px; border-radius: 50%;
   display: grid; place-items: center;
   border: 1px solid var(--line-strong);
-  transition: transform 0.6s var(--ease-out), background-color 0.3s var(--ease), color 0.3s var(--ease), border-color 0.3s var(--ease);
+  transition: background-color 0.3s var(--ease), color 0.3s var(--ease), border-color 0.3s var(--ease);
 }
-.service-cta svg { width: 20px; height: 20px; }
 @media (hover: hover) {
   .service:hover { color: var(--on-accent); }
   .service:hover::before { opacity: 1; transform: none; }
   .service:hover .service-num,
   .service:hover .service-summary,
   .service:hover .service-includes { color: var(--on-accent); }
-  .service:hover .service-cta { background: var(--on-accent); color: var(--accent); border-color: transparent; transform: rotate(45deg); }
+  .service:hover .service-cta { background: var(--on-accent); color: var(--accent); border-color: transparent; }
 }
 .toolkit { margin-top: clamp(64px, 8vw, 112px); }
 .toolkit-grid {
@@ -672,6 +723,7 @@ main:focus { outline: none; }
 }
 .contact-intro { max-width: 30ch; font-size: clamp(19px, 1.7vw, 24px); line-height: 1.45; color: var(--text-soft); }
 .contact-email {
+  --arrow: 0.9em;
   display: inline-flex; align-items: center; gap: 10px;
   margin-top: 28px; padding-bottom: 4px;
   font-size: clamp(20px, 2vw, 28px); font-weight: 700; font-stretch: 112%;
@@ -680,7 +732,6 @@ main:focus { outline: none; }
   transition: background-size 0.5s var(--ease-out), color 0.3s var(--ease);
 }
 .contact-email:hover { color: var(--accent-text); background-size: 0 2px; background-position: 100% 100%; }
-.contact-email svg { width: 0.9em; height: 0.9em; flex: none; }
 .contact-links { list-style: none; display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
 .contact-links a {
   display: inline-flex; align-items: center; gap: 8px;
@@ -692,7 +743,6 @@ main:focus { outline: none; }
 .contact-links svg { width: 16px; height: 16px; flex: none; }
 .contact-form-wrap { display: grid; gap: 16px; }
 .form { display: grid; gap: 28px; }
-.form[hidden] { display: none; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
 .field label { display: block; margin-bottom: 2px; color: var(--text-mute); }
 .field .opt { font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--text-faint); }
@@ -712,7 +762,32 @@ main:focus { outline: none; }
   box-shadow: 0 1px 0 0 var(--accent-text);
 }
 .field textarea { min-height: 132px; resize: vertical; }
-.form .btn { justify-self: start; min-height: 56px; padding: 0 30px; font-size: 16px; }
+/* Send button: text, then a progress ring, then a tick, all stacked in one cell. */
+.btn-send {
+  display: inline-grid; justify-content: center; align-items: center; justify-items: center;
+  justify-self: start;
+  width: 200px; min-height: 56px; padding: 0;
+  font-size: 16px;
+  transition: width 0.55s var(--ease-in-out), background-color 0.4s var(--ease), color 0.3s var(--ease), transform 0.3s var(--ease);
+}
+.btn-send > :not(.sr-only) { grid-area: 1 / 1; }
+.send-text,
+.send-done { display: inline-flex; align-items: center; gap: 10px; transition: opacity 0.25s var(--ease), transform 0.45s var(--ease-out); }
+.send-done,
+.btn-send .send-ring { opacity: 0; }
+.btn-send .send-ring { width: 56px; height: 56px; transform: rotate(-90deg); transition: opacity 0.25s var(--ease); }
+.send-ring circle { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+.send-done path { stroke-width: 2.4; stroke-dasharray: 1; stroke-dashoffset: 1; }
+/* .btn-primary is repeated here so these win over its hover colours. */
+.btn-primary.btn-send[data-state]:not([data-state="idle"])::before { scale: 0; transition-duration: 0.2s; }
+.btn-primary.btn-send[data-state]:not([data-state="idle"]) { animation: none; }
+.btn-send:not([data-state="idle"]) .send-text { opacity: 0; transform: translateY(-14px); }
+.btn-primary.btn-send[data-state="sending"]:not(:disabled) { width: 56px; background: var(--surface); color: var(--accent-text); cursor: progress; }
+.btn-send[data-state="sending"] .send-ring { opacity: 1; }
+.btn-send[data-state="sending"] circle { stroke-dashoffset: 0.25; } /* still picture for reduced motion */
+.btn-send[data-state="sent"] { width: 132px; background: var(--accent-2); color: var(--on-accent); }
+.btn-send[data-state="sent"] .send-done { opacity: 1; transition-delay: 0.2s; }
+.btn-send[data-state="sent"] .send-done path { stroke-dashoffset: 0; transition: stroke-dashoffset 0.4s 0.35s var(--ease-out); }
 /* Spam trap: moved off-screen rather than display:none, which some bots skip. */
 .hp-field { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 
@@ -730,8 +805,8 @@ main:focus { outline: none; }
 .footer-mark {
   --chars: 15;
   margin-top: clamp(16px, 2vw, 28px);
-  font-size: calc((min(100vw, var(--maxw)) - 2 * var(--gut)) / (var(--chars) * 0.88));
-  font-weight: 900; line-height: 0.82; letter-spacing: -0.03em;
+  font-size: calc((min(100vw, var(--maxw)) - 2 * var(--gut)) / (var(--chars) * 0.695));
+  font-weight: 900; font-stretch: 96%; line-height: 0.82; letter-spacing: -0.03em;
   white-space: nowrap; color: var(--mark);
 }
 
@@ -761,6 +836,8 @@ main:focus { outline: none; }
   .hero-badge { animation: pop-in 0.9s var(--ease-out) 0.8s both; }
   .badge-ring { animation: spin 18s linear infinite; }
   .status-dot::after { animation: ping 2.2s var(--ease-out) infinite; }
+  /* The ring fills quickly at first and then slows, as nobody knows how long the answer takes. */
+  .btn-send[data-state="sending"] circle { animation: ring-fill 8s 0.3s cubic-bezier(0.1, 0.75, 0.3, 1) both; }
   .ticker-track { animation: ticker 40s linear infinite; }
   .is-paused .roll-char,
   .is-paused .badge-ring,
@@ -772,6 +849,14 @@ main:focus { outline: none; }
   [data-reveal="split"] .split-char { transition: transform 1s var(--ease-out); transition-delay: calc(var(--reveal-delay, 0s) + var(--i) * 26ms); }
   [data-reveal="split"][data-reveal-state="hidden"] .split-char { transform: translateY(105%); }
   .scrub-word { transition: opacity 0.25s linear; }
+
+  /* Category words on project posters: phones see them fill as the card scrolls in. */
+  .poster-word { transition: --fill 1.1s 0.3s var(--ease-out); }
+  [data-reveal-state="hidden"] .poster-word { --fill: 0%; }
+}
+/* With a mouse they start as an outline and fill up to the pointer. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .poster-word { --fill: 0%; transition: --fill 0.5s var(--ease-out); }
 }
 
 /* The new theme spreads out from the theme button (browsers with view transitions). */
@@ -799,6 +884,7 @@ main:focus { outline: none; }
 }
 @keyframes pop-in { from { opacity: 0; transform: scale(0.4) rotate(-90deg); } }
 @keyframes spin { to { transform: rotate(360deg); } }
+@keyframes ring-fill { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0.06; } }
 @keyframes ping {
   0% { opacity: 0.7; transform: scale(1); }
   80%, 100% { opacity: 0; transform: scale(2.8); }

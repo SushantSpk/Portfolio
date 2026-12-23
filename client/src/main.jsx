@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot, hydrateRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
+import { trackPour } from './utils/pour.js'
 import './fonts.css'
 import './styles.css'
 
@@ -15,6 +16,8 @@ function readInitialData() {
     return undefined
   }
 }
+
+trackPour()
 
 const container = document.getElementById('root')
 const app = (

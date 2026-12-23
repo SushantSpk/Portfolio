@@ -1,9 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { sendContactMessage } from '../api/portfolioApi.js'
 import { contact, site } from '../content/site.js'
 import { isExternalUrl } from '../utils/links.js'
-import { ArrowUpRightIcon, GitHubIcon, LinkedInIcon } from './Icons.jsx'
-import RollLabel from './RollLabel.jsx'
+import { ArrowUpRightIcon, CheckIcon, GitHubIcon, LinkedInIcon } from './Icons.jsx'
 import SplitText from './SplitText.jsx'
 
 const initialForm = {
@@ -14,20 +13,36 @@ const initialForm = {
   website: '',
 }
 
+// The progress ring stays at least this long, so a quick answer does not make the button flicker.
+const MIN_SENDING_MS = 900
+// How long the button shows its tick before it can be used again.
+const SENT_MS = 4000
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
 export default function Contact({ profile }) {
   const [form, setForm] = useState(initialForm)
   const [status, setStatus] = useState('idle')
+  const [thanked, setThanked] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (status !== 'sent') return undefined
+    const timer = setTimeout(() => setStatus('idle'), SENT_MS)
+    return () => clearTimeout(timer)
+  }, [status])
 
   async function handleSubmit(event) {
     event.preventDefault()
+    if (status === 'sending') return
     setStatus('sending')
     setError('')
+    setThanked(false)
 
     try {
-      await sendContactMessage(form)
+      await Promise.all([sendContactMessage(form), wait(MIN_SENDING_MS)])
       setForm(initialForm)
       setStatus('sent')
+      setThanked(true)
     } catch (err) {
       setStatus('idle')
       setError(err.response?.data?.error || 'Your message could not be sent right now. Please email me instead.')
@@ -73,7 +88,7 @@ export default function Contact({ profile }) {
           </div>
 
           <div className="contact-form-wrap" data-reveal="up">
-            <form className="form" onSubmit={handleSubmit} hidden={status === 'sent'} aria-describedby="contact-feedback">
+            <form className="form" onSubmit={handleSubmit} aria-describedby="contact-feedback">
               <div className="form-row">
                 <div className="field">
                   <label className="label" htmlFor="cn">Name</label>
@@ -97,14 +112,11 @@ export default function Contact({ profile }) {
                 <label htmlFor="cw">Website</label>
                 <input id="cw" name="website" type="text" tabIndex={-1} autoComplete="off" value={form.website} onChange={updateField} />
               </div>
-              <button type="submit" className="btn btn-primary" disabled={status === 'sending'}>
-                <RollLabel>{status === 'sending' ? 'Sending...' : 'Send message'}</RollLabel>
-                <ArrowUpRightIcon />
-              </button>
+              <SendButton status={status} />
             </form>
             <div id="contact-feedback" aria-live="polite">
               {error && <p className="form-error show">{error}</p>}
-              {status === 'sent' && (
+              {thanked && (
                 <p className="form-success">Thanks, your message was sent. I&apos;ll reply to the address you gave.</p>
               )}
             </div>
@@ -112,5 +124,26 @@ export default function Contact({ profile }) {
         </div>
       </div>
     </section>
+  )
+}
+
+// Closes into a progress ring while the message is on its way, then opens again with a tick.
+// Only the text for the current state is exposed, so the button is always named correctly.
+function SendButton({ status }) {
+  return (
+    <button type="submit" className="btn btn-primary btn-send" data-state={status} aria-disabled={status === 'sending'}>
+      <span className="send-text" aria-hidden={status !== 'idle'}>
+        Send message
+        <ArrowUpRightIcon />
+      </span>
+      {status === 'sending' && <span className="sr-only">Sending...</span>}
+      <svg className="send-ring" viewBox="0 0 56 56" aria-hidden="true" focusable="false">
+        <circle cx="28" cy="28" r="24" pathLength="1" />
+      </svg>
+      <span className="send-done" aria-hidden={status !== 'sent'}>
+        <CheckIcon />
+        Sent
+      </span>
+    </button>
   )
 }

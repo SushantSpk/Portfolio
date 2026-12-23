@@ -51,7 +51,7 @@ export default function Hero({ profile, projects }) {
           {profile.bio ? <p className="hero-lead">{profile.bio}</p> : <span />}
           <div className="hero-actions">
             <a href="#work" className="btn btn-primary">
-              <RollLabel>See my work</RollLabel>
+              See my work
               <ArrowDownIcon />
             </a>
             <a href="#contact" className="btn btn-ghost">

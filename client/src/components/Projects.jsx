@@ -32,6 +32,19 @@ export default function Projects({ projects }) {
   )
 }
 
+// Fills the outlined category word with ink up to the mouse, wherever it is on the card.
+function fillWord(event) {
+  const word = event.currentTarget.querySelector('.poster-word')
+  if (!word || event.pointerType !== 'mouse') return
+  const box = word.getBoundingClientRect()
+  const share = ((event.clientX - box.left) / box.width) * 100
+  word.style.setProperty('--fill', `${Math.min(100, Math.max(0, share)).toFixed(1)}%`)
+}
+
+function emptyWord(event) {
+  event.currentTarget.querySelector('.poster-word')?.style.removeProperty('--fill')
+}
+
 // One project as it appears on the site; the admin uses it as a live preview.
 export function ProjectCard({ project, index = 0, total = 1 }) {
   const tags = projectTags(project.tech_stack)
@@ -39,7 +52,7 @@ export function ProjectCard({ project, index = 0, total = 1 }) {
   const hasImage = isImageUrl(project.image_url)
 
   return (
-    <article className="work-card-inner">
+    <article className="work-card-inner" onPointerMove={fillWord} onPointerLeave={emptyWord}>
       <div className="work-media">
         {hasImage ? (
           <img
@@ -57,7 +70,11 @@ export function ProjectCard({ project, index = 0, total = 1 }) {
               <span>{pad(index + 1)}</span>
               <PlusIcon />
             </span>
-            <span className="poster-word" style={{ '--len': longestWord(project.category || project.title) }}>
+            <span
+              className="poster-word"
+              data-word={project.category || project.title}
+              style={{ '--len': longestWord(project.category || project.title) }}
+            >
               {project.category || project.title}
             </span>
           </div>

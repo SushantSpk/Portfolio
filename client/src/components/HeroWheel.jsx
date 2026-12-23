@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { disciplines } from '../content/site.js'
+import { createFollower, prefersReducedMotion } from '../utils/follow.js'
 import { isImageUrl } from '../utils/links.js'
 import { profilePhoto } from '../utils/photo.js'
 import { sortProjects } from '../utils/projects.js'
@@ -59,7 +60,7 @@ export default function HeroWheel({ profile, projects }) {
 
   useEffect(() => {
     const wheel = wheelRef.current
-    if (!wheel?.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
+    if (!wheel?.animate || prefersReducedMotion()) return undefined
 
     const animation = wheel.animate(swingFrames(count), {
       duration: count * (HOLD_MS + SWING_MS),
@@ -94,19 +95,57 @@ export default function HeroWheel({ profile, projects }) {
           {cards.map((card, index) => {
             const angle = index * step > 180 ? index * step - 360 : index * step
             return (
-              <div
-                className="wheel-card"
+              <LeaningCard
                 key={card.key}
                 style={{ '--a': `${angle.toFixed(2)}deg`, '--k': Math.min(index, count - index) }}
-                onPointerEnter={pause}
-                onPointerLeave={resume}
+                onEnter={pause}
+                onLeave={resume}
               >
                 <WheelFace card={card} tone={TONES[(index + 2) % TONES.length]} photo={photo} />
-              </div>
+              </LeaningCard>
             )
           })}
         </div>
       </div>
+    </div>
+  )
+}
+
+// Leans a card toward the mouse and slides a soft light across it. The CSS reads --tx and --ty
+// (-1 to 1 from the middle of the card) and --glow (0 to 1).
+function LeaningCard({ style, onEnter, onLeave, children }) {
+  const ref = useRef(null)
+
+  useEffect(() => {
+    const card = ref.current
+    if (prefersReducedMotion()) return undefined
+    const follower = createFollower({ tx: 0, ty: 0, glow: 0 }, ({ tx, ty, glow }) => {
+      card.style.setProperty('--tx', tx.toFixed(3))
+      card.style.setProperty('--ty', ty.toFixed(3))
+      card.style.setProperty('--glow', glow.toFixed(3))
+    }, 0.12)
+    // offsetX and offsetY are measured along the card itself, so its angle on the wheel does not matter.
+    const lean = (event) => {
+      if (event.pointerType !== 'mouse') return
+      follower.to({
+        tx: (event.offsetX / card.offsetWidth) * 2 - 1,
+        ty: (event.offsetY / card.offsetHeight) * 2 - 1,
+        glow: 1,
+      })
+    }
+    const settle = () => follower.to({ tx: 0, ty: 0, glow: 0 })
+    card.addEventListener('pointermove', lean)
+    card.addEventListener('pointerleave', settle)
+    return () => {
+      card.removeEventListener('pointermove', lean)
+      card.removeEventListener('pointerleave', settle)
+      follower.stop()
+    }
+  }, [])
+
+  return (
+    <div className="wheel-card" ref={ref} style={style} onPointerEnter={onEnter} onPointerLeave={onLeave}>
+      {children}
     </div>
   )
 }

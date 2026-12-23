@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { site } from '../content/site.js'
 import { initialsOf, isExternalUrl } from '../utils/links.js'
 import { ArrowUpRightIcon, CloseIcon, MenuIcon } from './Icons.jsx'
-import RollLabel from './RollLabel.jsx'
 import ThemeToggle from './ThemeToggle.jsx'
 
 const links = [
@@ -104,7 +103,7 @@ export default function Navbar({ profile }) {
         <div className="nav-actions">
           <ThemeToggle />
           <a href="#contact" className="btn btn-primary nav-cta">
-            <RollLabel>Let&apos;s talk</RollLabel>
+            Let&apos;s talk
             <ArrowUpRightIcon />
           </a>
           <button
@@ -138,7 +137,7 @@ export default function Navbar({ profile }) {
         </nav>
         <div className="menu-foot">
           <a href="#contact" className="btn btn-primary" onClick={closeMenu}>
-            <RollLabel>Let&apos;s talk</RollLabel>
+            Let&apos;s talk
             <ArrowUpRightIcon />
           </a>
           {isExternalUrl(site.social.linkedin) && (

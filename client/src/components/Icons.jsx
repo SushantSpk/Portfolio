@@ -10,18 +10,29 @@ const base = {
   focusable: 'false',
 }
 
-export function ArrowUpRightIcon() {
+// An arrow and its replacement. When the link or button around it is pointed at, the first one
+// leaves and the second follows it in (see "Arrow swap" in styles.css).
+function SwappingArrow({ path, down = false }) {
   return (
-    <svg {...base} className="i-up-right">
-      <path d="M7 17 17 7M8 7h9v9" />
-    </svg>
+    <span className={`arrow${down ? ' arrow--down' : ''}`} aria-hidden="true">
+      <svg {...base}><path d={path} /></svg>
+      <svg {...base}><path d={path} /></svg>
+    </span>
   )
 }
 
+export function ArrowUpRightIcon() {
+  return <SwappingArrow path="M7 17 17 7M8 7h9v9" />
+}
+
 export function ArrowDownIcon() {
+  return <SwappingArrow path="M12 5v14M6 13l6 6 6-6" down />
+}
+
+export function CheckIcon() {
   return (
-    <svg {...base} className="i-down">
-      <path d="M12 5v14M6 13l6 6 6-6" />
+    <svg {...base}>
+      <path pathLength="1" d="m5 12.5 4.5 4.5L19 7.5" />
     </svg>
   )
 }

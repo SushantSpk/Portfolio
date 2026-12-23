@@ -13,19 +13,20 @@ function revealOnScroll() {
   const items = [...document.querySelectorAll('[data-reveal]:not([data-reveal-state="shown"])')]
   const show = (element) => element.setAttribute('data-reveal-state', 'shown')
 
-  const observer = new IntersectionObserver(
-    (entries) => {
-      let order = 0
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue
-        entry.target.style.setProperty('--reveal-delay', `${Math.min(order, 4) * 90}ms`)
-        order += 1
-        show(entry.target)
-        observer.unobserve(entry.target)
-      }
-    },
-    { rootMargin: '0px 0px -8% 0px', threshold: 0.12 },
-  )
+  const onEnter = (entries, observer) => {
+    let order = 0
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue
+      entry.target.style.setProperty('--reveal-delay', `${Math.min(order, 4) * 90}ms`)
+      order += 1
+      show(entry.target)
+      observer.unobserve(entry.target)
+    }
+  }
+  // Content waits until it is a little way up the screen. The footer cannot scroll any higher than
+  // the bottom edge, so there the wait would never end.
+  const content = new IntersectionObserver(onEnter, { rootMargin: '0px 0px -8% 0px', threshold: 0.12 })
+  const pageEnd = new IntersectionObserver(onEnter, { threshold: 0.12 })
 
   const fold = window.innerHeight * 0.92
   for (const element of items) {
@@ -33,16 +34,16 @@ function revealOnScroll() {
       show(element)
     } else {
       element.setAttribute('data-reveal-state', 'hidden')
+      const observer = element.closest('.footer') ? pageEnd : content
       observer.observe(element)
     }
   }
 
+  // This runs again when fresh content arrives. Elements still waiting keep their hidden state and
+  // the next run picks them up, so they still get their entrance.
   return () => {
-    observer.disconnect()
-    // Anything still waiting is shown, so content never stays hidden after a re-render.
-    items.forEach((element) => {
-      if (element.getAttribute('data-reveal-state') === 'hidden') show(element)
-    })
+    content.disconnect()
+    pageEnd.disconnect()
   }
 }
 

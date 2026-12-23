@@ -23,7 +23,10 @@ describe('Contact', () => {
     render(<Contact profile={profile} />)
     fillAndSend()
 
-    expect(await screen.findByText(/your message was sent/i)).toBeTruthy()
+    // The button shows its progress ring for a moment before it confirms.
+    expect(await screen.findByText(/your message was sent/i, {}, { timeout: 3000 })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Sent' })).toBeTruthy()
+    expect(screen.getByLabelText('Name').value).toBe('')
     expect(sendContactMessage).toHaveBeenCalledWith({
       name: 'Test Visitor',
       email: 'visitor@example.com',
@@ -31,6 +34,21 @@ describe('Contact', () => {
       message,
       website: '',
     })
+  })
+
+  it('says it is sending and ignores a second press', async () => {
+    let finish
+    sendContactMessage.mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+    render(<Contact profile={profile} />)
+    fillAndSend()
+
+    const button = await screen.findByRole('button', { name: 'Sending...' })
+    fireEvent.click(button)
+    fireEvent.submit(button.closest('form'))
+    expect(sendContactMessage).toHaveBeenCalledTimes(1)
+
+    finish({ message: 'Message received.' })
+    expect(await screen.findByRole('button', { name: 'Sent' }, { timeout: 3000 })).toBeTruthy()
   })
 
   it('shows the reason the server gives when sending fails', async () => {

@@ -1,9 +1,13 @@
+import { useRef } from 'react'
 import { site } from '../content/site.js'
+import useStretchingName from '../hooks/useStretchingName.js'
 import { isExternalUrl } from '../utils/links.js'
 import SplitText from './SplitText.jsx'
 
 export default function Footer({ profile }) {
   const name = String(profile.full_name ?? '')
+  const markRef = useRef(null)
+  useStretchingName(markRef, name)
 
   return (
     <footer className="footer">
@@ -23,7 +27,7 @@ export default function Footer({ profile }) {
           </ul>
         </div>
         {/* Large sign-off; decorative, the name is already in the line above. */}
-        <p className="footer-mark" aria-hidden="true" data-reveal="split" style={{ '--chars': Math.max([...name].length, 8) }}>
+        <p className="footer-mark" ref={markRef} aria-hidden="true" data-reveal="split" style={{ '--chars': Math.max([...name].length, 8) }}>
           <SplitText text={name} />
         </p>
       </div>
