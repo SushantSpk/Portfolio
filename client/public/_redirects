@@ -1,0 +1,4 @@
+# Netlify and Cloudflare Pages: serve the admin app for every /admin URL, so refreshing
+# /admin/projects works. Unknown URLs get 404.html. (Vercel uses ../vercel.json.)
+/admin    /admin.html  200
+/admin/*  /admin.html  200

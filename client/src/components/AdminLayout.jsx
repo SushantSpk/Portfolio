@@ -1,8 +1,20 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { fallbackProfile } from '../data/fallbackData.js'
 import useAdminSessionTimeout, { clearAdminSessionStarted } from '../hooks/useAdminSessionTimeout.js'
 import { supabase } from '../lib/supabaseClient.js'
+import { initialsOf } from '../utils/links.js'
+import { ArrowUpRightIcon, DashboardIcon, EmailIcon, ProfileIcon, ProjectsIcon, SignOutIcon } from './Icons.jsx'
+import ThemeToggle from './ThemeToggle.jsx'
 
-export default function AdminLayout({ title, children }) {
+const navItems = [
+  ['/admin', 'Dashboard', DashboardIcon],
+  ['/admin/projects', 'Projects', ProjectsIcon],
+  ['/admin/messages', 'Messages', EmailIcon],
+  ['/admin/profile', 'Profile', ProfileIcon],
+]
+
+// Frame around every admin page. `actions` sits next to the page title.
+export default function AdminLayout({ title, actions, children }) {
   const navigate = useNavigate()
   const session = useAdminSessionTimeout({ enforce: false })
 
@@ -12,54 +24,47 @@ export default function AdminLayout({ title, children }) {
     navigate('/admin/login')
   }
 
-  const navItems = [
-    ['/admin', 'Dashboard'],
-    ['/admin/profile', 'Profile'],
-    ['/admin/projects', 'Projects'],
-    ['/admin/messages', 'Messages'],
-  ]
-
   return (
-    <main className="admin-shell admin-console">
-      <aside className="admin-side glass" aria-label="Admin navigation">
-        <Link className="admin-brand" to="/admin" aria-label="Portfolio CMS dashboard">
-          <span className="admin-mark">SS</span>
-          <span>
-            <strong>Portfolio CMS</strong>
-            <small>Command Center</small>
-          </span>
+    <div className="admin">
+      <header className="admin-side">
+        <Link className="admin-brand" to="/admin">
+          <span className="brand-mark" aria-hidden="true">{initialsOf(fallbackProfile.full_name)}</span>
+          Portfolio admin
         </Link>
 
-        <div className={`admin-session ${session.expiringSoon ? 'warning' : ''}`}>
-          <span className="session-dot" />
-          <div>
-            <strong>{session.expiringSoon ? 'Session expiring soon' : 'Protected session'}</strong>
-            <small>{session.label} remaining</small>
-          </div>
-        </div>
-
-        <nav className="admin-nav">
-          {navItems.map(([to, label]) => (
+        <nav className="admin-nav" aria-label="Admin pages">
+          {navItems.map(([to, label, Icon]) => (
             <NavLink to={to} end={to === '/admin'} key={to}>
-              <span className="nav-spark" />
+              <Icon />
               {label}
             </NavLink>
           ))}
-          <Link to="/" className="admin-view-site">View Site</Link>
         </nav>
 
-        <button className="btn btn-ghost admin-signout" type="button" onClick={signOut}>Sign out</button>
-      </aside>
-      <section className="admin-main" aria-labelledby="admin-page-title">
-        <div className="admin-head">
-          <div>
-            <span className="eyebrow">Admin Console</span>
-            <h1 id="admin-page-title">{title}</h1>
+        <div className="admin-side-foot">
+          <p className={`admin-session${session.expiringSoon ? ' is-expiring' : ''}`}>
+            {session.expiringSoon ? 'Signing out in' : 'Signed in for another'} {session.label}
+          </p>
+          <div className="admin-side-actions">
+            <Link className="btn btn-ghost btn-sm" to="/">
+              View site
+              <ArrowUpRightIcon />
+            </Link>
+            <ThemeToggle />
+            <button className="icon-btn" type="button" onClick={signOut} aria-label="Sign out" title="Sign out">
+              <SignOutIcon />
+            </button>
           </div>
-          <Link className="btn btn-ghost admin-head-action" to="/">View public site</Link>
+        </div>
+      </header>
+
+      <main className="admin-main">
+        <div className="admin-head">
+          <h1>{title}</h1>
+          {actions && <div className="admin-head-actions">{actions}</div>}
         </div>
         {children}
-      </section>
-    </main>
+      </main>
+    </div>
   )
 }

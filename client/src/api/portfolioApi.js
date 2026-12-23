@@ -1,55 +1,32 @@
-import api, { authHeaders } from './axios.js'
+// Public API calls use fetch so the public bundle doesn't ship axios (admin calls still use it).
+const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
 
-export async function getProfile() {
-  const { data } = await api.get('/api/profile')
+async function request(path, options = {}) {
+  const response = await fetch(`${BASE_URL}${path}`, options)
+  const data = await response.json().catch(() => null)
+
+  if (!response.ok) {
+    // Same shape as an axios error, so callers can keep reading err.response.data.error.
+    const error = new Error(data?.error || `Request failed with status ${response.status}`)
+    error.response = { status: response.status, data }
+    throw error
+  }
+
   return data
 }
 
-export async function saveProfile(payload) {
-  const headers = await authHeaders()
-  const { data } = await api.put('/api/admin/profile', payload, { headers })
-  return data
+export function getProfile() {
+  return request('/api/profile')
 }
 
-export async function getProjects() {
-  const { data } = await api.get('/api/projects')
-  return data
+export function getProjects() {
+  return request('/api/projects')
 }
 
-export async function createProject(payload) {
-  const headers = await authHeaders()
-  const { data } = await api.post('/api/admin/projects', payload, { headers })
-  return data
-}
-
-export async function updateProject(id, payload) {
-  const headers = await authHeaders()
-  const { data } = await api.put(`/api/admin/projects/${id}`, payload, { headers })
-  return data
-}
-
-export async function deleteProject(id) {
-  const headers = await authHeaders()
-  await api.delete(`/api/admin/projects/${id}`, { headers })
-}
-
-export async function uploadAsset(file, folder) {
-  const headers = await authHeaders()
-  const formData = new FormData()
-  formData.append('file', file)
-  formData.append('folder', folder)
-
-  const { data } = await api.post('/api/admin/upload', formData, {
-    headers: {
-      ...headers,
-      'Content-Type': 'multipart/form-data',
-    },
+export function sendContactMessage(payload) {
+  return request('/api/contact', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
   })
-
-  return data
-}
-
-export async function sendContactMessage(payload) {
-  const { data } = await api.post('/api/contact', payload)
-  return data
 }

@@ -1,29 +1,55 @@
-const services = [
-  ['AI Automation Systems', 'Replace repetitive operations with intelligent workflows that run themselves.', ['Agentic process automation', 'LLM and RAG integrations', 'Tool and API orchestration']],
-  ['Full-Stack Web Development', 'Robust backends, polished frontends, and the integrations that hold them together.', ['Web apps and dashboards', 'APIs and databases', 'Auth, billing, and roles']],
-  ['Workflow & Systems Consulting', 'Audit, design, and de-risk the fastest path to a system that scales.', ['Process analysis and mapping', 'Architecture planning', 'Reliability review']],
-]
+import { services, skills } from '../content/site.js'
+import { ArrowUpRightIcon } from './Icons.jsx'
+import SplitText from './SplitText.jsx'
+
+const pad = (value) => String(value).padStart(2, '0')
 
 export default function Services() {
+  if (services.length === 0 && skills.length === 0) return null
+
   return (
-    <section className="section" id="services">
+    <section className="section services" id="services" aria-labelledby="services-title">
       <div className="wrap">
-        <div className="sec-head reveal">
-          <span className="eyebrow">Services</span>
-          <h2>How I can <span className="grad-text">help your team</span>.</h2>
-          <p>Engagements scoped to outcomes, whether you need a system built, automated, or rethought entirely.</p>
+        <div className="section-head">
+          <h2 className="section-title" id="services-title" aria-label="Services" data-reveal="split">
+            <SplitText text="Services" />
+          </h2>
         </div>
-        <div className="serv-grid">
-          {services.map(([title, copy, bullets], index) => (
-            <div className="serv glass reveal" data-d={String(index + 1)} key={title}>
-              <div className="serv-icon">{String(index + 1).padStart(2, '0')}</div>
-              <div className="serv-no">{String(index + 1).padStart(2, '0')}</div>
-              <h3>{title}</h3>
-              <p>{copy}</p>
-              <ul>{bullets.map((bullet) => <li key={bullet}>{bullet}</li>)}</ul>
-            </div>
-          ))}
-        </div>
+
+        {services.length > 0 && (
+          <ol className="service-list">
+            {services.map((service, index) => (
+              <li className="service" key={service.title} data-reveal="up">
+                <span className="service-num label">{pad(index + 1)}</span>
+                <div className="service-main">
+                  <h3>{service.title}</h3>
+                  <p className="service-summary">{service.summary}</p>
+                </div>
+                <ul className="service-includes" aria-label={`${service.title} includes`}>
+                  {service.includes.map((item) => <li key={item}>{item}</li>)}
+                </ul>
+                <a className="service-cta" href="#contact">
+                  <span className="sr-only">Ask about {service.title}</span>
+                  <ArrowUpRightIcon />
+                </a>
+              </li>
+            ))}
+          </ol>
+        )}
+
+        {skills.length > 0 && (
+          <div className="toolkit" id="skills">
+            <h3 className="sub-title label">Toolkit</h3>
+            <dl className="toolkit-grid">
+              {skills.map(({ group, tools }) => (
+                <div className="toolkit-group" key={group} data-reveal="up">
+                  <dt>{group}</dt>
+                  {tools.map((tool) => <dd key={tool}>{tool}</dd>)}
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
       </div>
     </section>
   )

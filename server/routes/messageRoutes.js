@@ -1,14 +1,12 @@
 const express = require("express");
 const { getResend } = require("../config/resend");
+const env = require("../config/env");
 const requireAdmin = require("../middleware/requireAdmin");
+const asyncHandler = require("../utils/asyncHandler");
+const validate = require("../middleware/validate");
+const { messageStatusSchema, replySchema } = require("../validators/message.validator");
 
 const router = express.Router();
-
-function asyncHandler(handler) {
-  return function wrappedHandler(req, res, next) {
-    Promise.resolve(handler(req, res, next)).catch(next);
-  };
-}
 
 function assertRequired(value, label) {
   if (!value || String(value).trim() === "") {
@@ -52,15 +50,9 @@ router.get(
 router.patch(
   "/:id/status",
   requireAdmin,
+  validate(messageStatusSchema),
   asyncHandler(async (req, res) => {
-    const status = req.body.status || "read";
-    const allowedStatuses = ["unread", "read", "replied"];
-
-    if (!allowedStatuses.includes(status)) {
-      return res.status(400).json({
-        error: "Message status must be unread, read, or replied.",
-      });
-    }
+    const { status } = req.body;
 
     const { data, error } = await req.supabase
       .from("contact_messages")
@@ -78,12 +70,13 @@ router.patch(
 router.post(
   "/:id/reply",
   requireAdmin,
+  validate(replySchema),
   asyncHandler(async (req, res) => {
-    const replyBody = req.body.reply_body || req.body.replyBody;
+    const replyBody = req.body.reply_body;
     assertRequired(replyBody, "Reply body");
 
     const resend = getResend();
-    if (!resend || !process.env.RESEND_FROM_EMAIL) {
+    if (!resend || !env.RESEND_FROM_EMAIL) {
       return res.status(500).json({
         error: "Resend is not configured. Check RESEND_API_KEY and RESEND_FROM_EMAIL in server/.env.",
       });
@@ -98,9 +91,10 @@ router.post(
     if (messageError) throw messageError;
 
     await resend.emails.send({
-      from: process.env.RESEND_FROM_EMAIL,
+      from: env.RESEND_FROM_EMAIL,
       to: message.email,
-      subject: `Re: Your message to ${process.env.ADMIN_EMAIL || "Sushant"}`,
+      // Keep the admin login email out of mail sent to visitors.
+      subject: "Re: Your message from the portfolio contact form",
       text: replyBody,
     });
 

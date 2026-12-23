@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          # Node 20 reached end-of-life in April 2026; match the local LTS version.
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
+            server/package-lock.json
+
+      # npm ci installs exactly what the lockfiles say, so CI tests the same versions you run.
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm ci --prefix client
+          npm ci --prefix server
+
+      # Fails on high or critical advisories in packages that ship to production.
+      - name: Audit production dependencies
+        run: |
+          npm audit --omit=dev --audit-level=high --prefix client
+          npm audit --omit=dev --audit-level=high --prefix server
+
+      - name: Lint frontend
+        run: npm run lint --if-present
+
+      - name: Run tests
+        run: npm test
+
+      # Also pre-renders the home page. With no API reachable in CI it uses the bundled
+      # fallback content, and it stops if the Content-Security-Policy and index.html drift apart.
+      - name: Build frontend
+        run: npm run build --if-present
+
+      - name: Check server syntax
+        run: find server -name "*.js" -not -path "*/node_modules/*" -print0 | xargs -0 -n1 node --check

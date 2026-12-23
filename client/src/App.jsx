@@ -1,47 +1,20 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import PortfolioPage from './pages/PortfolioPage.jsx'
-import AdminDashboard from './pages/AdminDashboard.jsx'
-import AdminLogin from './pages/AdminLogin.jsx'
-import AdminMessages from './pages/AdminMessages.jsx'
-import AdminProfile from './pages/AdminProfile.jsx'
-import AdminProjects from './pages/AdminProjects.jsx'
-import ProtectedRoute from './components/ProtectedRoute.jsx'
 
-function App() {
+// The admin CMS (and the Supabase SDK it needs) is downloaded only when someone opens /admin.
+const AdminApp = lazy(() => import('./AdminApp.jsx'))
+
+function App({ initialData }) {
   return (
     <Routes>
-      <Route path="/" element={<PortfolioPage />} />
-      <Route path="/admin/login" element={<AdminLogin />} />
+      <Route path="/" element={<PortfolioPage initialData={initialData} />} />
       <Route
-        path="/admin"
+        path="/admin/*"
         element={
-          <ProtectedRoute>
-            <AdminDashboard />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/admin/profile"
-        element={
-          <ProtectedRoute>
-            <AdminProfile />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/admin/projects"
-        element={
-          <ProtectedRoute>
-            <AdminProjects />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/admin/messages"
-        element={
-          <ProtectedRoute>
-            <AdminMessages />
-          </ProtectedRoute>
+          <Suspense fallback={<div className="route-loading" role="status">Loading admin...</div>}>
+            <AdminApp />
+          </Suspense>
         }
       />
       <Route path="*" element={<Navigate to="/" replace />} />

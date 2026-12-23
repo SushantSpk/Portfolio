@@ -1,19 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
-import { createProject, deleteProject, getProjects, updateProject, uploadAsset } from '../api/portfolioApi.js'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createProject, deleteProject, updateProject, uploadAsset } from '../api/adminApi.js'
+import { getProjects } from '../api/portfolioApi.js'
 import AdminLayout from '../components/AdminLayout.jsx'
+import { Field, Notice, Segmented, UploadButton } from '../components/AdminUi.jsx'
+import { ProjectCard } from '../components/Projects.jsx'
+import { emptyProject, formToProject, projectToForm } from '../utils/adminForms.js'
+import { isImageUrl } from '../utils/links.js'
+import { sortProjects } from '../utils/projects.js'
 
-const emptyProject = {
-  title: '',
-  category: '',
-  description: '',
-  image_url: '',
-  shot_label: '',
-  tech_stack: '',
-  live_url: '',
-  case_study_url: '',
-  github_url: '',
-  display_order: 0,
-  is_featured: false,
+const filters = {
+  all: () => true,
+  featured: (project) => Boolean(project.is_featured),
+  'no-image': (project) => !isImageUrl(project.image_url),
 }
 
 export default function AdminProjects() {
@@ -24,8 +22,12 @@ export default function AdminProjects() {
   const [filter, setFilter] = useState('all')
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
+  const [listError, setListError] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const formRef = useRef(null)
+  const titleRef = useRef(null)
 
   useEffect(() => {
     let active = true
@@ -35,7 +37,7 @@ export default function AdminProjects() {
         const data = await getProjects()
         if (active) setProjects(data)
       } catch {
-        if (active) setError('Could not load projects. Check backend and Supabase setup.')
+        if (active) setListError('Your projects could not be loaded. Check that the server is running, then reload the page.')
       } finally {
         if (active) setLoading(false)
       }
@@ -48,53 +50,89 @@ export default function AdminProjects() {
     }
   }, [])
 
-  const filteredProjects = useMemo(() => {
+  const filterOptions = useMemo(() => [
+    ['all', 'All', projects.length],
+    ['featured', 'Featured', projects.filter(filters.featured).length],
+    ['no-image', 'No screenshot', projects.filter(filters['no-image']).length],
+  ], [projects])
+
+  // Same order and numbering as on the site.
+  const visible = useMemo(() => {
     const search = query.trim().toLowerCase()
 
-    return projects
-      .filter((project) => {
-        if (filter === 'featured') return project.is_featured
-        if (filter === 'missing-image') return !project.image_url
-        return true
-      })
-      .filter((project) => {
+    return sortProjects(projects)
+      .map((project, index) => ({ project, number: index + 1 }))
+      .filter(({ project }) => filters[filter](project))
+      .filter(({ project }) => {
         if (!search) return true
         return [project.title, project.category, project.description]
           .filter(Boolean)
           .some((value) => value.toLowerCase().includes(search))
       })
-      .sort((a, b) => (a.display_order || 0) - (b.display_order || 0))
   }, [filter, projects, query])
 
-  const stats = useMemo(() => ({
-    total: projects.length,
-    featured: projects.filter((project) => project.is_featured).length,
-    missingImages: projects.filter((project) => !project.image_url).length,
-  }), [projects])
+  // The card visitors would see if the form were saved now, in its place among the others.
+  const preview = useMemo(() => {
+    const project = {
+      ...draft,
+      id: editingId || 'new',
+      title: draft.title || 'Project title',
+      description: draft.description || 'What it does and who it is for.',
+    }
+    const ordered = sortProjects([...projects.filter((item) => item.id !== editingId), project])
+    return { project, index: ordered.indexOf(project), total: ordered.length }
+  }, [draft, editingId, projects])
 
-  async function loadProjects() {
-    const data = await getProjects()
-    setProjects(data)
+  function openForm(nextDraft, nextId, message = '') {
+    setDraft(nextDraft)
+    setEditingId(nextId)
+    setStatus(message)
+    setError('')
+    formRef.current?.scrollIntoView({ block: 'start' })
+    titleRef.current?.focus({ preventScroll: true })
   }
+
+  const startNew = () => openForm(emptyProject, null)
+  const edit = (project) => openForm(projectToForm(project), project.id)
+  const duplicate = (project) => openForm(
+    {
+      ...projectToForm(project),
+      title: `${project.title} copy`,
+      is_featured: false,
+      display_order: Number(project.display_order || 0) + 1,
+    },
+    null,
+    `This is a copy of "${project.title}". It is not saved yet.`,
+  )
 
   function updateField(event) {
     const { name, value, type, checked } = event.target
     setDraft((current) => ({ ...current, [name]: type === 'checkbox' ? checked : value }))
   }
 
-  async function uploadImage(event) {
-    const file = event.target.files?.[0]
-    if (!file) return
-    setStatus('Uploading image...')
+  // Used after a change that already went through, so a failed refresh does not look like a failed save.
+  async function reloadAfterChange() {
+    try {
+      setProjects(await getProjects())
+      setListError('')
+    } catch {
+      setListError('The list could not be refreshed. Reload the page to see the latest.')
+    }
+  }
+
+  async function uploadImage(file) {
+    setUploading(true)
+    setStatus('')
     setError('')
 
     try {
       const uploaded = await uploadAsset(file, 'projects')
       setDraft((current) => ({ ...current, image_url: uploaded.publicUrl }))
-      setStatus('Image uploaded. Save the project to keep this URL.')
+      setStatus('Screenshot uploaded. Save the project to publish it.')
     } catch (uploadError) {
-      setError(uploadError.response?.data?.error || 'Image upload failed.')
-      setStatus('')
+      setError(uploadError.response?.data?.error || 'The screenshot could not be uploaded.')
+    } finally {
+      setUploading(false)
     }
   }
 
@@ -104,56 +142,24 @@ export default function AdminProjects() {
     setError('')
     setStatus('')
 
-    const payload = {
-      ...draft,
-      tech_stack: String(draft.tech_stack || '').split(',').map((item) => item.trim()).filter(Boolean),
-      display_order: Number(draft.display_order) || 0,
-    }
-
     try {
+      const payload = formToProject(draft)
       if (editingId) await updateProject(editingId, payload)
       else await createProject(payload)
 
+      setStatus(editingId ? `Saved "${payload.title}".` : `Added "${payload.title}".`)
       setDraft(emptyProject)
       setEditingId(null)
-      setStatus(editingId ? 'Project updated.' : 'Project added.')
-      await loadProjects()
+      await reloadAfterChange()
     } catch (saveError) {
-      setError(saveError.response?.data?.error || 'Project could not be saved.')
+      setError(saveError.response?.data?.error || 'The project could not be saved.')
     } finally {
       setSaving(false)
     }
   }
 
-  function edit(project) {
-    setEditingId(project.id)
-    setDraft({
-      ...emptyProject,
-      ...project,
-      tech_stack: Array.isArray(project.tech_stack) ? project.tech_stack.join(', ') : '',
-    })
-    setStatus(`Editing ${project.title}`)
-    setError('')
-  }
-
-  function duplicate(project) {
-    setEditingId(null)
-    setDraft({
-      ...emptyProject,
-      ...project,
-      id: undefined,
-      title: `${project.title} Copy`,
-      is_featured: false,
-      tech_stack: Array.isArray(project.tech_stack) ? project.tech_stack.join(', ') : '',
-      display_order: Number(project.display_order || 0) + 1,
-    })
-    setStatus(`Duplicating ${project.title}`)
-    setError('')
-  }
-
   async function remove(project) {
-    const confirmed = window.confirm(`Delete "${project.title}" from your portfolio?`)
-    if (!confirmed) return
+    if (!window.confirm(`Delete "${project.title}" from your portfolio? This cannot be undone.`)) return
 
     setError('')
     setStatus('')
@@ -165,153 +171,138 @@ export default function AdminProjects() {
         setEditingId(null)
         setDraft(emptyProject)
       }
-      setStatus('Project deleted.')
-      await loadProjects()
+      setStatus(`Deleted "${project.title}".`)
+      await reloadAfterChange()
     } catch (deleteError) {
-      setError(deleteError.response?.data?.error || 'Project could not be deleted.')
+      setError(deleteError.response?.data?.error || 'The project could not be deleted.')
     } finally {
       setSaving(false)
     }
   }
 
-  function cancelEdit() {
-    setEditingId(null)
-    setDraft(emptyProject)
-    setStatus('')
-    setError('')
-  }
-
   return (
-    <AdminLayout title="Projects">
-      <section className="admin-hero glass">
-        <div>
-          <span className="admin-kicker">Project studio</span>
-          <h2>Curate the work your visitors see first.</h2>
-          <p>Create, reorder, feature, and enrich project cards with screenshots and case-study links.</p>
-        </div>
-        <div className="admin-hero-actions">
-          <button className="btn btn-primary" type="button" onClick={cancelEdit}>New project</button>
-        </div>
-      </section>
-
-      <div className="admin-grid admin-stat-grid">
-        <Stat label="Total projects" value={stats.total} meta="Visible public work records" loading={loading} />
-        <Stat label="Featured" value={stats.featured} meta="Highlighted in the work grid" loading={loading} tone="success" />
-        <Stat label="Need images" value={stats.missingImages} meta="Projects without screenshots" loading={loading} tone="warning" />
-      </div>
-
-      <div className="admin-grid two project-admin-grid">
-        <form className="admin-form glass" onSubmit={handleSubmit}>
-          <div className="admin-form-head">
-            <div>
-              <span className="eyebrow">{editingId ? 'Edit Project' : 'New Project'}</span>
-              <h2>{draft.title || 'Project details'}</h2>
-            </div>
-            {editingId && <button className="btn btn-ghost" type="button" onClick={cancelEdit}>Cancel</button>}
+    <AdminLayout
+      title="Projects"
+      actions={<button className="btn btn-primary btn-sm" type="button" onClick={startNew}>New project</button>}
+    >
+      <div className="editor">
+        <section className="panel" aria-label="Your projects">
+          <div className="admin-tools">
+            <input
+              className="admin-search"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search projects"
+              aria-label="Search projects"
+            />
+            <Segmented label="Show projects" options={filterOptions} value={filter} onChange={setFilter} />
           </div>
 
-          <div className="admin-field-grid two">
-            <Field label="Title"><input name="title" value={draft.title} onChange={updateField} required /></Field>
-            <Field label="Category"><input name="category" value={draft.category || ''} onChange={updateField} placeholder="Operations, AI, Platform..." /></Field>
-          </div>
-          <Field label="Description"><textarea name="description" value={draft.description || ''} onChange={updateField} rows="4" /></Field>
-          <div className="admin-field-grid two">
-            <Field label="Shot label"><input name="shot_label" value={draft.shot_label || ''} onChange={updateField} placeholder={'dashboard ui \u00b7 drop screenshot'} /></Field>
-            <Field label="Display order"><input name="display_order" type="number" value={draft.display_order || 0} onChange={updateField} /></Field>
-          </div>
-          <Field label="Tech stack, comma separated"><input name="tech_stack" value={draft.tech_stack || ''} onChange={updateField} placeholder="React, Node.js, PostgreSQL" /></Field>
-          <Field label="Image URL"><input name="image_url" value={draft.image_url || ''} onChange={updateField} placeholder="Paste a Supabase Storage image URL or upload below" /></Field>
-          <div className="admin-field-grid two">
-            <Field label="Live URL"><input name="live_url" value={draft.live_url || ''} onChange={updateField} /></Field>
-            <Field label="Case study URL"><input name="case_study_url" value={draft.case_study_url || ''} onChange={updateField} placeholder="#contact" /></Field>
-          </div>
-          <Field label="GitHub URL"><input name="github_url" value={draft.github_url || ''} onChange={updateField} /></Field>
-          <label className="admin-check"><input name="is_featured" type="checkbox" checked={Boolean(draft.is_featured)} onChange={updateField} /> Featured project</label>
-          <Field label="Project image"><input type="file" accept="image/*" onChange={uploadImage} /></Field>
-          {draft.image_url && <button className="btn btn-ghost" type="button" onClick={() => setDraft((current) => ({ ...current, image_url: '' }))}>Clear image</button>}
-
-          <div className="admin-project-preview glass">
-            <div className="shot">
-              <div className="shot-fill">
-                {draft.image_url && <img className="shot-img" src={draft.image_url} alt="Project preview" />}
-                <span className="shot-tag">{draft.shot_label || draft.category || 'project screenshot'}</span>
-              </div>
-            </div>
-            <div>
-              <span className="idx">{String(draft.display_order || 0).padStart(2, '0')} &mdash; {draft.category || 'Work'}</span>
-              <h3>{draft.title || 'Project title'}</h3>
-              <p>{draft.description || 'Project description preview appears here.'}</p>
-            </div>
-          </div>
-
-          <button className="btn btn-primary" type="submit" disabled={saving}>{saving ? 'Saving...' : editingId ? 'Save project' : 'Add project'}</button>
-          {status && <p className="sent-msg show" aria-live="polite">{status}</p>}
-          {error && <p className="form-error show" aria-live="polite">{error}</p>}
-        </form>
-
-        <section className="admin-card glass">
-          <div className="admin-card-head">
-            <div>
-              <span className="eyebrow">Project Library</span>
-              <h2>{filteredProjects.length} shown</h2>
-            </div>
-            {loading && <span className="admin-mini-pill">Syncing</span>}
-          </div>
-          <div className="admin-toolbar">
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search projects..." />
-            <div className="admin-filter">
-              {[
-                ['all', 'All'],
-                ['featured', 'Featured'],
-                ['missing-image', 'Need images'],
-              ].map(([value, label]) => (
-                <button className={`btn btn-ghost ${filter === value ? 'active' : ''}`} type="button" onClick={() => setFilter(value)} key={value}>{label}</button>
-              ))}
-            </div>
-          </div>
-
-          <div className="admin-list">
-            {filteredProjects.map((project) => (
-              <article className={`admin-row glass project-row ${editingId === project.id ? 'active' : ''}`} key={project.id}>
-                <div className="admin-row-media">
-                  {project.image_url ? <img src={project.image_url} alt="" /> : <span>{project.display_order || '-'}</span>}
-                </div>
-                <div className="admin-row-main">
+          {listError && <Notice tone="error">{listError}</Notice>}
+          <ul className="project-list">
+            {visible.map(({ project, number }) => (
+              <li className={`project-row${editingId === project.id ? ' is-active' : ''}`} key={project.id}>
+                <span className="project-thumb" data-empty={!isImageUrl(project.image_url) || undefined}>
+                  {isImageUrl(project.image_url)
+                    ? <img src={project.image_url} alt="" loading="lazy" />
+                    : String(number).padStart(2, '0')}
+                </span>
+                <div className="project-row-text">
                   <strong>{project.title}</strong>
-                  <span>{String(project.display_order || 0).padStart(2, '0')} &mdash; {project.category || 'Work'} {project.is_featured ? <>&middot; Featured</> : ''}</span>
-                  <small>{project.shot_label || 'No shot label yet'}</small>
+                  <span>
+                    {project.category || 'No category'}
+                    {project.is_featured && <em>Featured</em>}
+                  </span>
                 </div>
-                <div className="admin-actions">
-                  <button className="btn btn-ghost" type="button" onClick={() => edit(project)}>Edit</button>
-                  <button className="btn btn-ghost" type="button" onClick={() => duplicate(project)}>Duplicate</button>
-                  <button className="btn btn-ghost danger" type="button" onClick={() => remove(project)} disabled={saving}>Delete</button>
+                <div className="project-row-actions">
+                  <button className="btn btn-ghost btn-sm" type="button" onClick={() => edit(project)}>
+                    Edit<span className="sr-only"> {project.title}</span>
+                  </button>
+                  <button className="btn btn-ghost btn-sm" type="button" onClick={() => duplicate(project)}>
+                    Copy<span className="sr-only"> {project.title}</span>
+                  </button>
+                  <button className="btn btn-ghost btn-sm btn-danger" type="button" onClick={() => remove(project)} disabled={saving}>
+                    Delete<span className="sr-only"> {project.title}</span>
+                  </button>
                 </div>
-              </article>
+              </li>
             ))}
-            {loading && <p className="admin-empty">Loading projects from Supabase...</p>}
-            {!loading && !filteredProjects.length && <p className="admin-empty">No projects match this view.</p>}
-          </div>
+          </ul>
+          {loading && <p className="admin-empty">Loading projects...</p>}
+          {!loading && !listError && visible.length === 0 && (
+            <p className="admin-empty">
+              {projects.length === 0 ? 'No projects yet. Add your first one with the form.' : 'No projects match.'}
+            </p>
+          )}
         </section>
+
+        <div className="editor-side">
+          <form className="panel admin-form" onSubmit={handleSubmit} ref={formRef} aria-labelledby="project-form-title">
+            <div className="panel-head">
+              <h2 id="project-form-title">{editingId ? 'Edit project' : 'New project'}</h2>
+              {editingId && <button className="btn btn-ghost btn-sm" type="button" onClick={startNew}>Cancel</button>}
+            </div>
+
+            <div className="admin-field-row">
+              <Field label="Title"><input name="title" value={draft.title} onChange={updateField} ref={titleRef} required minLength={2} maxLength={140} /></Field>
+              <Field label="Category"><input name="category" value={draft.category} onChange={updateField} maxLength={80} placeholder="Operations, AI, Platform" /></Field>
+            </div>
+            <Field label="Description"><textarea name="description" value={draft.description} onChange={updateField} rows="4" maxLength={1200} /></Field>
+            <Field label="Built with" hint="Separate tools with commas."><input name="tech_stack" value={draft.tech_stack} onChange={updateField} placeholder="React, Node.js, PostgreSQL" /></Field>
+
+            <fieldset className="admin-group">
+              <legend>Screenshot</legend>
+              <div className="admin-image-row">
+                <UploadButton onFile={uploadImage} disabled={uploading}>{uploading ? 'Uploading...' : draft.image_url ? 'Replace' : 'Upload'}</UploadButton>
+                {draft.image_url && (
+                  <button className="btn btn-ghost btn-sm" type="button" onClick={() => setDraft((current) => ({ ...current, image_url: '' }))}>Remove</button>
+                )}
+              </div>
+              <p className="admin-hint">JPG, PNG or WebP, up to 5 MB. It is resized and converted for you.</p>
+              <details className="admin-more">
+                <summary>Use an image address instead</summary>
+                <Field label="Image address"><input name="image_url" value={draft.image_url} onChange={updateField} placeholder="https://" /></Field>
+              </details>
+            </fieldset>
+
+            <fieldset className="admin-group">
+              <legend>Links</legend>
+              <div className="admin-field-row">
+                <Field label="Live site"><input name="live_url" value={draft.live_url} onChange={updateField} inputMode="url" placeholder="https://" /></Field>
+                <Field label="Case study"><input name="case_study_url" value={draft.case_study_url} onChange={updateField} inputMode="url" placeholder="https://" /></Field>
+              </div>
+              <Field label="Source code" hint="Only full https:// links appear on your site.">
+                <input name="github_url" value={draft.github_url} onChange={updateField} inputMode="url" placeholder="https://github.com/" />
+              </Field>
+            </fieldset>
+
+            <fieldset className="admin-group">
+              <legend>Position</legend>
+              <div className="admin-field-row">
+                <Field label="Order" hint="Lower numbers come first."><input name="display_order" type="number" min="0" max="999" value={draft.display_order} onChange={updateField} /></Field>
+                <label className="admin-check">
+                  <input name="is_featured" type="checkbox" checked={draft.is_featured} onChange={updateField} />
+                  Show first (featured)
+                </label>
+              </div>
+            </fieldset>
+
+            <div className="admin-form-actions">
+              <button className="btn btn-primary" type="submit" disabled={saving || uploading}>
+                {saving ? 'Saving...' : editingId ? 'Save changes' : 'Add project'}
+              </button>
+            </div>
+            {status && <Notice>{status}</Notice>}
+            {error && <Notice tone="error">{error}</Notice>}
+          </form>
+
+          <section className="admin-preview" aria-labelledby="project-preview-title">
+            <h2 className="label" id="project-preview-title">On your site</h2>
+            <ProjectCard project={preview.project} index={preview.index} total={preview.total} />
+          </section>
+        </div>
       </div>
     </AdminLayout>
-  )
-}
-
-function Field({ label, children }) {
-  return (
-    <label className="admin-field">
-      <span>{label}</span>
-      {children}
-    </label>
-  )
-}
-
-function Stat({ label, value, meta, loading, tone = 'default' }) {
-  return (
-    <div className={`admin-card glass admin-stat ${tone}`}>
-      <div className="fk">{label}</div>
-      <strong>{loading ? '...' : value}</strong>
-      <p>{loading ? 'Syncing project data...' : meta}</p>
-    </div>
   )
 }

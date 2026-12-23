@@ -1,63 +1,150 @@
-export default function Navbar() {
-  const links = [
-    ['#about', 'About'],
-    ['#skills', 'Skills'],
-    ['#work', 'Work'],
-    ['#experience', 'Experience'],
-    ['#services', 'Services'],
-    ['#contact', 'Contact'],
-  ]
+import { useEffect, useRef, useState } from 'react'
+import { site } from '../content/site.js'
+import { initialsOf, isExternalUrl } from '../utils/links.js'
+import { ArrowUpRightIcon, CloseIcon, MenuIcon } from './Icons.jsx'
+import ThemeToggle from './ThemeToggle.jsx'
+
+const links = [
+  ['work', 'Work'],
+  ['about', 'About'],
+  ['services', 'Services'],
+  ['contact', 'Contact'],
+]
+
+const DESKTOP_QUERY = '(min-width: 901px)'
+
+export default function Navbar({ profile }) {
+  const [scrolled, setScrolled] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [active, setActive] = useState('')
+  const pillRef = useRef(null)
+  const indicatorRef = useRef(null)
+  const menuButtonRef = useRef(null)
+  const firstMenuLinkRef = useRef(null)
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
+  // Highlight the link of the section that crosses the middle of the screen.
+  useEffect(() => {
+    const targets = ['top', ...links.map(([id]) => id)].map((id) => document.getElementById(id)).filter(Boolean)
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) setActive(entry.target.id === 'top' ? '' : entry.target.id)
+        }
+      },
+      { rootMargin: '-45% 0px -50% 0px' },
+    )
+    targets.forEach((target) => observer.observe(target))
+    return () => observer.disconnect()
+  }, [])
+
+  // Slide the pill behind the active link.
+  useEffect(() => {
+    const indicator = indicatorRef.current
+    const link = active ? pillRef.current?.querySelector(`a[href="#${active}"]`) : null
+    if (!indicator) return
+    if (!link) {
+      indicator.classList.remove('is-visible')
+      return
+    }
+    indicator.style.setProperty('--x', `${link.offsetLeft}px`)
+    indicator.style.setProperty('--w', `${link.offsetWidth}px`)
+    indicator.classList.add('is-visible')
+  }, [active])
+
+  // While the full-screen menu is open: lock page scroll, keep focus inside it, close on Escape.
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    const behind = [document.getElementById('main'), document.querySelector('.footer')].filter(Boolean)
+    behind.forEach((element) => { element.inert = true })
+    document.documentElement.classList.add('menu-open')
+    firstMenuLinkRef.current?.focus()
+
+    const onKey = (event) => {
+      if (event.key !== 'Escape') return
+      setMenuOpen(false)
+      menuButtonRef.current?.focus()
+    }
+    const desktop = window.matchMedia(DESKTOP_QUERY)
+    const onResize = () => {
+      if (desktop.matches) setMenuOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    desktop.addEventListener('change', onResize)
+    return () => {
+      behind.forEach((element) => { element.inert = false })
+      document.documentElement.classList.remove('menu-open')
+      document.removeEventListener('keydown', onKey)
+      desktop.removeEventListener('change', onResize)
+    }
+  }, [menuOpen])
+
+  const closeMenu = () => setMenuOpen(false)
 
   return (
-    <header className="nav" id="nav">
-      <div className="nav-pill">
-        <div className="nav-inner">
-          <a href="#top" className="brand" aria-label="Sushant Sapkota home">
-            <span className="mark">SS</span>
-            <span className="who">
-              Sushant Sapkota<small>AI &amp; Automation Engineer</small>
-            </span>
+    <header className={`nav${scrolled ? ' is-scrolled' : ''}`}>
+      <div className="wrap nav-inner">
+        <a href="#top" className="brand" onClick={closeMenu}>
+          <span className="brand-mark" aria-hidden="true">{initialsOf(profile.full_name)}</span>
+          <span className="brand-name">{profile.full_name}</span>
+        </a>
+        <nav className="nav-pill" aria-label="Sections" ref={pillRef}>
+          <span className="nav-indicator" ref={indicatorRef} aria-hidden="true" />
+          {links.map(([id, label]) => (
+            <a href={`#${id}`} key={id} aria-current={active === id ? 'location' : undefined}>{label}</a>
+          ))}
+        </nav>
+        <div className="nav-actions">
+          <ThemeToggle />
+          <a href="#contact" className="btn btn-primary nav-cta">
+            Let&apos;s talk
+            <ArrowUpRightIcon />
           </a>
-          <nav className="nav-links" aria-label="Primary navigation">
-            {links.map(([href, label]) => (
-              <a href={href} key={href}>
-                {label}
-              </a>
-            ))}
-          </nav>
-          <div className="nav-right">
-            <button className="theme-toggle" id="themeToggle" aria-label="Toggle color theme" title="Toggle theme">
-              <svg className="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-              </svg>
-              <svg className="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="4.2" />
-                <path d="M12 2v2.4M12 19.6V22M4.2 4.2l1.7 1.7M18.1 18.1l1.7 1.7M2 12h2.4M19.6 12H22M4.2 19.8l1.7-1.7M18.1 5.9l1.7-1.7" />
-              </svg>
-            </button>
-            <a href="#contact" className="btn btn-primary nav-cta">
-              Let&apos;s talk
-              <svg className="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M5 12h14M13 6l6 6-6 6" />
-              </svg>
-            </a>
-            <button className="nav-burger" id="burger" aria-label="Open menu" aria-expanded="false">
-              <span />
-            </button>
-          </div>
+          <button
+            ref={menuButtonRef}
+            className="icon-btn nav-burger"
+            type="button"
+            aria-expanded={menuOpen}
+            aria-controls="site-menu"
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            {menuOpen ? <CloseIcon /> : <MenuIcon />}
+          </button>
         </div>
-        <div className="mobile-menu" id="mobileMenu" aria-hidden="true">
-          {links.map(([href, label]) => (
-            <a href={href} key={href}>
+      </div>
+
+      <div className={`menu${menuOpen ? ' is-open' : ''}`} id="site-menu" inert={!menuOpen}>
+        <nav className="menu-links" aria-label="Sections">
+          {links.map(([id, label], index) => (
+            <a
+              href={`#${id}`}
+              key={id}
+              className="menu-link"
+              style={{ '--i': index }}
+              onClick={closeMenu}
+              ref={index === 0 ? firstMenuLinkRef : undefined}
+            >
               {label}
             </a>
           ))}
-          <a href="#contact" className="btn btn-primary mm-cta">
+        </nav>
+        <div className="menu-foot">
+          <a href="#contact" className="btn btn-primary" onClick={closeMenu}>
             Let&apos;s talk
-            <svg className="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M5 12h14M13 6l6 6-6 6" />
-            </svg>
+            <ArrowUpRightIcon />
           </a>
+          {isExternalUrl(site.social.linkedin) && (
+            <a className="text-link" href={site.social.linkedin} target="_blank" rel="noopener noreferrer">
+              LinkedIn<span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          )}
         </div>
       </div>
     </header>

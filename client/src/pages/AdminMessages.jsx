@@ -1,18 +1,33 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { getMessages, replyToMessage, updateMessageStatus } from '../api/messageApi.js'
 import AdminLayout from '../components/AdminLayout.jsx'
+import { Field, Notice, Segmented } from '../components/AdminUi.jsx'
+import { formatDateTime, formatWhen } from '../utils/dates.js'
+
+const STATUSES = [
+  ['unread', 'Unread'],
+  ['read', 'Read'],
+  ['replied', 'Replied'],
+]
+// Below this width the open message sits under the list, so opening one scrolls to it.
+const STACKED_QUERY = '(max-width: 1100px)'
 
 export default function AdminMessages() {
+  const requestedId = useLocation().state?.messageId
   const [messages, setMessages] = useState([])
   const [filter, setFilter] = useState('all')
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(null)
-  const [reply, setReply] = useState('')
+  // One unsent reply per message, so text written for one person can never go to another.
+  const [drafts, setDrafts] = useState({})
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
+  const [listError, setListError] = useState('')
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
   const [marking, setMarking] = useState(false)
+  const detailRef = useRef(null)
 
   useEffect(() => {
     let active = true
@@ -22,9 +37,9 @@ export default function AdminMessages() {
         const data = await getMessages()
         if (!active) return
         setMessages(data)
-        if (data.length) setSelected(data[0])
+        setSelected(data.find((message) => message.id === requestedId) || data[0] || null)
       } catch {
-        if (active) setError('Could not load messages. Check your backend and admin login.')
+        if (active) setListError('Your messages could not be loaded. Check that the server is running, then refresh.')
       } finally {
         if (active) setLoading(false)
       }
@@ -35,13 +50,12 @@ export default function AdminMessages() {
     return () => {
       active = false
     }
-  }, [])
+  }, [requestedId])
 
-  const stats = useMemo(() => ({
-    unread: messages.filter((message) => message.status === 'unread').length,
-    read: messages.filter((message) => message.status === 'read').length,
-    replied: messages.filter((message) => message.status === 'replied').length,
-  }), [messages])
+  const filterOptions = useMemo(() => [
+    ['all', 'All', messages.length],
+    ...STATUSES.map(([id, label]) => [id, label, messages.filter((message) => message.status === id).length]),
+  ], [messages])
 
   const filtered = useMemo(() => {
     const search = query.trim().toLowerCase()
@@ -56,27 +70,50 @@ export default function AdminMessages() {
       })
   }, [filter, messages, query])
 
+  const reply = selected ? drafts[selected.id] || '' : ''
+
+  function writeReply(value) {
+    setDrafts((current) => ({ ...current, [selected.id]: value }))
+  }
+
   async function loadMessages(nextSelectedId = selected?.id) {
     const data = await getMessages()
     setMessages(data)
     setSelected(data.find((message) => message.id === nextSelectedId) || data[0] || null)
   }
 
+  // Used after a change that already went through: a failed refresh must not look like the change
+  // itself failed, or a reply could be sent twice.
+  async function reloadAfterChange(id) {
+    try {
+      await loadMessages(id)
+    } catch {
+      setListError('The list could not be refreshed. Use Refresh to try again.')
+    }
+  }
+
   async function refreshMessages() {
     setLoading(true)
-    setError('')
+    setListError('')
 
     try {
       await loadMessages()
     } catch (refreshError) {
-      setError(refreshError.response?.data?.error || 'Messages could not be refreshed.')
+      setListError(refreshError.response?.data?.error || 'Messages could not be refreshed.')
     } finally {
       setLoading(false)
     }
   }
 
+  function openMessage(message) {
+    setSelected(message)
+    setStatus('')
+    setError('')
+    if (window.matchMedia(STACKED_QUERY).matches) detailRef.current?.scrollIntoView({ block: 'start' })
+  }
+
   async function mark(statusValue) {
-    if (!selected) return
+    if (!selected || selected.status === statusValue) return
     setMarking(true)
     setError('')
 
@@ -84,9 +121,9 @@ export default function AdminMessages() {
       const updated = await updateMessageStatus(selected.id, statusValue)
       setSelected(updated)
       setStatus(`Marked as ${statusValue}.`)
-      await loadMessages(updated.id)
+      await reloadAfterChange(updated.id)
     } catch (markError) {
-      setError(markError.response?.data?.error || 'Message status could not be updated.')
+      setError(markError.response?.data?.error || 'The status could not be changed.')
     } finally {
       setMarking(false)
     }
@@ -95,137 +132,116 @@ export default function AdminMessages() {
   async function sendReply(event) {
     event.preventDefault()
     if (!selected) return
+    const { id, email } = selected
 
     setSending(true)
     setError('')
     setStatus('')
 
     try {
-      await replyToMessage(selected.id, reply)
-      setReply('')
-      setStatus('Reply sent and saved.')
-      await loadMessages(selected.id)
+      await replyToMessage(id, reply)
+      setDrafts((current) => ({ ...current, [id]: '' }))
+      setStatus(`Reply sent to ${email}.`)
+      await reloadAfterChange(id)
     } catch (sendError) {
-      setError(sendError.response?.data?.error || 'Reply could not be sent. Check Resend setup.')
+      setError(sendError.response?.data?.error || 'The reply could not be sent. Check the Resend settings on the server.')
     } finally {
       setSending(false)
     }
   }
 
   return (
-    <AdminLayout title="Messages">
-      <section className="admin-hero glass">
-        <div>
-          <span className="admin-kicker">Lead inbox</span>
-          <h2>Turn portfolio messages into conversations.</h2>
-          <p>Search inbound requests, update status, and reply through Resend without leaving the CMS.</p>
-        </div>
-        <div className="admin-hero-actions">
-          <button className="btn btn-ghost" type="button" onClick={refreshMessages} disabled={loading}>Refresh inbox</button>
-        </div>
-      </section>
-
-      <div className="admin-grid admin-stat-grid">
-        <Stat label="Unread" value={stats.unread} loading={loading} tone="warning" />
-        <Stat label="Read" value={stats.read} loading={loading} />
-        <Stat label="Replied" value={stats.replied} loading={loading} tone="success" />
-      </div>
-
-      <div className="admin-grid two admin-inbox-grid">
-        <section className="admin-card glass">
-          <div className="admin-card-head">
-            <div>
-              <span className="eyebrow">Inbox</span>
-              <h2>{filtered.length} messages</h2>
-            </div>
-            {loading && <span className="admin-mini-pill">Loading</span>}
-          </div>
-          <div className="admin-toolbar">
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search messages..." />
-            <div className="admin-filter">
-              {['all', 'unread', 'read', 'replied'].map((item) => (
-                <button className={`btn btn-ghost ${filter === item ? 'active' : ''}`} type="button" onClick={() => setFilter(item)} key={item}>{item}</button>
-              ))}
-            </div>
+    <AdminLayout
+      title="Messages"
+      actions={(
+        <button className="btn btn-ghost btn-sm" type="button" onClick={refreshMessages} disabled={loading}>
+          {loading ? 'Loading...' : 'Refresh'}
+        </button>
+      )}
+    >
+      <div className="inbox">
+        <section className="panel" aria-label="Inbox">
+          <div className="admin-tools">
+            <input
+              className="admin-search"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search messages"
+              aria-label="Search messages"
+            />
+            <Segmented label="Show messages" options={filterOptions} value={filter} onChange={setFilter} />
           </div>
 
-          {loading && <p className="admin-empty">Loading messages...</p>}
-          {error && <p className="form-error show" aria-live="polite">{error}</p>}
-          <div className="admin-list">
+          {listError && <Notice tone="error">{listError}</Notice>}
+          <ul className="inbox-list">
             {filtered.map((message) => (
-              <button
-                className={`admin-row glass message-row ${selected?.id === message.id ? 'active' : ''}`}
-                type="button"
-                onClick={() => {
-                  setSelected(message)
-                  setStatus('')
-                  setError('')
-                }}
-                key={message.id}
-              >
-                <div className="admin-row-main">
-                  <strong>{message.name}</strong>
-                  <span>{message.email}</span>
-                  <small>{message.company || formatDate(message.created_at)}</small>
-                </div>
-                <small className={`status-pill ${message.status}`}>{message.status}</small>
-              </button>
+              <li key={message.id}>
+                <button
+                  className={`inbox-row${message.status === 'unread' ? ' is-unread' : ''}`}
+                  type="button"
+                  aria-current={selected?.id === message.id ? 'true' : undefined}
+                  onClick={() => openMessage(message)}
+                >
+                  <span className="latest-top">
+                    {message.status === 'unread' && <span className="unread-dot"><span className="sr-only">Unread: </span></span>}
+                    <strong>{message.name}</strong>
+                    <time dateTime={message.created_at}>{formatWhen(message.created_at)}</time>
+                  </span>
+                  <span className="latest-text">{message.message}</span>
+                </button>
+              </li>
             ))}
-            {!loading && !filtered.length && <p className="admin-empty">No messages match this view.</p>}
-          </div>
+          </ul>
+          {loading && messages.length === 0 && <p className="admin-empty">Loading messages...</p>}
+          {!loading && !listError && filtered.length === 0 && (
+            <p className="admin-empty">
+              {messages.length === 0 ? 'No messages yet. Anything sent through your contact form appears here.' : 'No messages match.'}
+            </p>
+          )}
         </section>
 
-        <section className="admin-card glass">
+        <section className="panel inbox-detail" aria-label="Open message" ref={detailRef}>
           {selected ? (
             <>
-              <div className="message-detail-head">
+              <div className="inbox-from">
                 <div>
-                  <span className="eyebrow">{selected.status}</span>
                   <h2>{selected.name}</h2>
-                  <p>{selected.email}</p>
-                  {selected.company && <p>{selected.company}</p>}
+                  <p>
+                    <a className="text-link" href={`mailto:${selected.email}`}>{selected.email}</a>
+                    {selected.company && <span>{selected.company}</span>}
+                    <time dateTime={selected.created_at}>{formatDateTime(selected.created_at)}</time>
+                  </p>
                 </div>
-                <a className="btn btn-ghost" href={`mailto:${selected.email}`}>Open email</a>
+                <Segmented label="Status" options={STATUSES} value={selected.status} onChange={mark} disabled={marking} />
               </div>
-              <blockquote className="admin-message">{selected.message}</blockquote>
-              <div className="admin-actions">
-                <button className="btn btn-ghost" type="button" onClick={() => mark('read')} disabled={marking}>Mark read</button>
-                <button className="btn btn-ghost" type="button" onClick={() => mark('unread')} disabled={marking}>Mark unread</button>
-                <button className="btn btn-ghost" type="button" onClick={() => mark('replied')} disabled={marking}>Mark replied</button>
-              </div>
-              <form className="admin-form compact" onSubmit={sendReply}>
-                <label>Reply by email</label>
-                <textarea rows="7" value={reply} onChange={(event) => setReply(event.target.value)} placeholder={`Hi ${selected.name},`} required />
-                <button className="btn btn-primary" type="submit" disabled={sending}>{sending ? 'Sending...' : 'Send reply with Resend'}</button>
-                {status && <p className="sent-msg show" aria-live="polite">{status}</p>}
-                {error && <p className="form-error show" aria-live="polite">{error}</p>}
+
+              <p className="inbox-message">{selected.message}</p>
+
+              <form className="admin-form" onSubmit={sendReply}>
+                <Field label="Your reply" hint={`Sent as an email to ${selected.email}.`}>
+                  <textarea
+                    rows="7"
+                    value={reply}
+                    onChange={(event) => writeReply(event.target.value)}
+                    placeholder={`Hi ${selected.name},`}
+                    required
+                    minLength={2}
+                    maxLength={5000}
+                  />
+                </Field>
+                <div className="admin-form-actions">
+                  <button className="btn btn-primary" type="submit" disabled={sending}>{sending ? 'Sending...' : 'Send reply'}</button>
+                </div>
+                {status && <Notice>{status}</Notice>}
+                {error && <Notice tone="error">{error}</Notice>}
               </form>
             </>
           ) : (
-            <p className="admin-empty">Select a message to read and reply.</p>
+            <p className="admin-empty">Choose a message to read it and reply.</p>
           )}
         </section>
       </div>
     </AdminLayout>
   )
-}
-
-function Stat({ label, value, loading, tone = 'default' }) {
-  return (
-    <div className={`admin-card glass admin-stat ${tone}`}>
-      <div className="fk">{label}</div>
-      <strong>{loading ? '...' : value}</strong>
-      <p>{loading ? 'Syncing inbox...' : 'Current inbox state'}</p>
-    </div>
-  )
-}
-
-function formatDate(value) {
-  if (!value) return ''
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(new Date(value))
 }

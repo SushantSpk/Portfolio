@@ -52,171 +52,25 @@ create table if not exists public.message_replies (
   sent_at timestamp with time zone default now()
 );
 
-insert into public.profile (
-  full_name,
-  role,
-  bio,
-  location,
-  email
-)
-select
-  'Sushant Sapkota',
-  'AI & Automation Engineer',
-  'I build intelligent systems, automation workflows, and full-stack software products that solve real business problems.',
-  'Kathmandu - Remote',
-  'your-email@example.com'
-where not exists (select 1 from public.profile);
-
 insert into storage.buckets (id, name, public)
 values ('portfolio-images', 'portfolio-images', true)
 on conflict (id) do update set public = true;
 
-insert into public.projects (
-  title,
-  category,
-  description,
-  shot_label,
-  tech_stack,
-  case_study_url,
-  display_order,
-  is_featured
-)
-select
-  'Inventory Management System',
-  'Operations',
-  'A real-time inventory platform with predictive restocking, barcode scanning flows, and multi-warehouse sync. Replaced a tangle of spreadsheets with one reliable source of truth.',
-  'dashboard ui - drop screenshot',
-  array['React', 'Node.js', 'PostgreSQL', 'WebSocket'],
-  '#contact',
-  1,
-  true
-where not exists (select 1 from public.projects where title = 'Inventory Management System');
+-- Speeds up loading a message together with its replies (foreign keys are not indexed automatically).
+create index if not exists message_replies_message_id_idx on public.message_replies (message_id);
 
-insert into public.projects (
-  title,
-  category,
-  description,
-  shot_label,
-  tech_stack,
-  case_study_url,
-  display_order,
-  is_featured
-)
-select
-  'AI Automation Workflow System',
-  'AI',
-  'Agentic pipelines connecting CRMs, inboxes, and ERPs to cut manual operations by hundreds of hours per month.',
-  'flow diagram - drop screenshot',
-  array['LLM Agents', 'n8n', 'Python'],
-  '#contact',
-  2,
-  false
-where not exists (select 1 from public.projects where title = 'AI Automation Workflow System');
+-- Row Level Security
+-- The browser never reads these tables directly: every request goes through the
+-- Express API, which uses the service-role key (that key bypasses RLS). The anon key
+-- ships in the public JavaScript, so without the lines below anyone holding it could
+-- read contact messages or edit projects through Supabase's Data API.
+-- RLS with no policies, plus revoked table grants, closes that path for anon and
+-- signed-in users. If the browser ever needs direct reads, grant SELECT on that table
+-- and add a policy for it.
+alter table public.profile enable row level security;
+alter table public.projects enable row level security;
+alter table public.contact_messages enable row level security;
+alter table public.message_replies enable row level security;
 
-insert into public.projects (
-  title,
-  category,
-  description,
-  shot_label,
-  tech_stack,
-  case_study_url,
-  display_order,
-  is_featured
-)
-select
-  'Event Management System',
-  'Platform',
-  'Ticketing, scheduling, and attendee analytics in one platform built to handle traffic spikes without breaking the user experience.',
-  'event app - drop screenshot',
-  array['React', 'Stripe', 'WebSocket'],
-  '#contact',
-  3,
-  false
-where not exists (select 1 from public.projects where title = 'Event Management System');
-
-insert into public.projects (
-  title,
-  category,
-  description,
-  shot_label,
-  tech_stack,
-  case_study_url,
-  display_order,
-  is_featured
-)
-select
-  'Weather App',
-  'Product',
-  'A crisp, fast forecast app with location intelligence and a clean minimal interface that users can read at a glance.',
-  'weather ui - drop screenshot',
-  array['React', 'REST API', 'PWA'],
-  '#contact',
-  4,
-  false
-where not exists (select 1 from public.projects where title = 'Weather App');
-
-insert into public.projects (
-  title,
-  category,
-  description,
-  shot_label,
-  tech_stack,
-  case_study_url,
-  display_order,
-  is_featured
-)
-select
-  'University Department Management',
-  'Enterprise',
-  'A unified portal for courses, faculty, and student records with role-based access and automated reporting built in.',
-  'admin portal - drop screenshot',
-  array['Full-Stack', 'RBAC', 'Reporting'],
-  '#contact',
-  5,
-  false
-where not exists (select 1 from public.projects where title = 'University Department Management');
-
-update public.projects
-set
-  description = 'A real-time inventory platform with predictive restocking, barcode scanning flows, and multi-warehouse sync. Replaced a tangle of spreadsheets with one reliable source of truth.',
-  shot_label = 'dashboard ui - drop screenshot',
-  case_study_url = coalesce(nullif(case_study_url, ''), '#contact'),
-  display_order = 1,
-  is_featured = true
-where title = 'Inventory Management System';
-
-update public.projects
-set
-  description = 'Agentic pipelines connecting CRMs, inboxes, and ERPs to cut manual operations by hundreds of hours per month.',
-  shot_label = 'flow diagram - drop screenshot',
-  case_study_url = coalesce(nullif(case_study_url, ''), '#contact'),
-  display_order = 2,
-  is_featured = false
-where title = 'AI Automation Workflow System';
-
-update public.projects
-set
-  description = 'Ticketing, scheduling, and attendee analytics in one platform built to handle traffic spikes without breaking the user experience.',
-  shot_label = 'event app - drop screenshot',
-  case_study_url = coalesce(nullif(case_study_url, ''), '#contact'),
-  display_order = 3,
-  is_featured = false
-where title = 'Event Management System';
-
-update public.projects
-set
-  description = 'A crisp, fast forecast app with location intelligence and a clean minimal interface that users can read at a glance.',
-  shot_label = 'weather ui - drop screenshot',
-  case_study_url = coalesce(nullif(case_study_url, ''), '#contact'),
-  display_order = 4,
-  is_featured = false
-where title = 'Weather App';
-
-update public.projects
-set
-  description = 'A unified portal for courses, faculty, and student records with role-based access and automated reporting built in.',
-  shot_label = 'admin portal - drop screenshot',
-  case_study_url = coalesce(nullif(case_study_url, ''), '#contact'),
-  display_order = 5,
-  is_featured = false
-where title = 'University Department Management';
+revoke all on table public.profile, public.projects, public.contact_messages, public.message_replies
+  from anon, authenticated;

@@ -1,30 +1,51 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { sendContactMessage } from '../api/portfolioApi.js'
+import { contact, site } from '../content/site.js'
+import { isExternalUrl } from '../utils/links.js'
+import { ArrowUpRightIcon, CheckIcon, GitHubIcon, LinkedInIcon } from './Icons.jsx'
+import SplitText from './SplitText.jsx'
 
 const initialForm = {
   name: '',
   email: '',
   company: '',
   message: '',
+  website: '',
 }
+
+// The progress ring stays at least this long, so a quick answer does not make the button flicker.
+const MIN_SENDING_MS = 900
+// How long the button shows its tick before it can be used again.
+const SENT_MS = 4000
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export default function Contact({ profile }) {
   const [form, setForm] = useState(initialForm)
   const [status, setStatus] = useState('idle')
+  const [thanked, setThanked] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (status !== 'sent') return undefined
+    const timer = setTimeout(() => setStatus('idle'), SENT_MS)
+    return () => clearTimeout(timer)
+  }, [status])
 
   async function handleSubmit(event) {
     event.preventDefault()
+    if (status === 'sending') return
     setStatus('sending')
     setError('')
+    setThanked(false)
 
     try {
-      await sendContactMessage(form)
+      await Promise.all([sendContactMessage(form), wait(MIN_SENDING_MS)])
       setForm(initialForm)
       setStatus('sent')
+      setThanked(true)
     } catch (err) {
       setStatus('idle')
-      setError(err.response?.data?.error || 'Message could not be sent right now. Please email me directly.')
+      setError(err.response?.data?.error || 'Your message could not be sent right now. Please email me instead.')
     }
   }
 
@@ -33,36 +54,71 @@ export default function Contact({ profile }) {
   }
 
   return (
-    <section className="section" id="contact">
+    <section className="section contact" id="contact" aria-labelledby="contact-title">
       <div className="wrap">
-        <div className="contact-card glass reveal">
-          <div className="contact-glow" />
-          <div className="contact-grid">
-            <div className="contact-l">
-              <span className="eyebrow">Contact</span>
-              <h2>Have a system, product, or automation idea to build?</h2>
-              <p>Let&apos;s turn it into something clean, scalable, and useful. Tell me about the problem and I&apos;ll reply within a day.</p>
-              <div className="contact-links">
-                <a href={`mailto:${profile.email}`}><span className="cl-icon"><EmailIcon /></span>{profile.email}</a>
-                <a href="https://linkedin.com/in/sushantsapkota" target="_blank" rel="noreferrer"><span className="cl-icon"><LinkedInIcon /></span>linkedin.com/in/sushantsapkota</a>
-                <a href="https://github.com/sushantsapkota" target="_blank" rel="noreferrer"><span className="cl-icon"><GitHubIcon /></span>github.com/sushantsapkota</a>
-              </div>
-            </div>
-            <div className="contact-r">
-              <form className={`form ${status === 'sent' ? 'is-sent' : ''}`} id="contactForm" onSubmit={handleSubmit}>
-                <div className="form-row">
-                  <div className="field"><label htmlFor="cn">Name</label><input id="cn" name="name" type="text" placeholder="Your name" value={form.name} onChange={updateField} required /></div>
-                  <div className="field"><label htmlFor="ce">Email</label><input id="ce" name="email" type="email" placeholder="you@company.com" value={form.email} onChange={updateField} required /></div>
+        <h2 className="contact-title" id="contact-title" aria-label={contact.heading} data-reveal="split">
+          <SplitText text={contact.heading} />
+        </h2>
+
+        <div className="contact-grid">
+          <div className="contact-aside" data-reveal="up">
+            <p className="contact-intro">{contact.intro}</p>
+            {profile.email && (
+              <a className="contact-email" href={`mailto:${profile.email}`}>
+                {profile.email}
+                <ArrowUpRightIcon />
+              </a>
+            )}
+            <ul className="contact-links">
+              {isExternalUrl(site.social.linkedin) && (
+                <li>
+                  <a href={site.social.linkedin} target="_blank" rel="noopener noreferrer">
+                    <LinkedInIcon />LinkedIn<span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                </li>
+              )}
+              {isExternalUrl(site.social.github) && (
+                <li>
+                  <a href={site.social.github} target="_blank" rel="noopener noreferrer">
+                    <GitHubIcon />GitHub<span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                </li>
+              )}
+            </ul>
+          </div>
+
+          <div className="contact-form-wrap" data-reveal="up">
+            <form className="form" onSubmit={handleSubmit} aria-describedby="contact-feedback">
+              <div className="form-row">
+                <div className="field">
+                  <label className="label" htmlFor="cn">Name</label>
+                  <input id="cn" name="name" type="text" autoComplete="name" value={form.name} onChange={updateField} required minLength={2} maxLength={80} />
                 </div>
-                <div className="field"><label htmlFor="cc">Company <span className="opt">(optional)</span></label><input id="cc" name="company" type="text" placeholder="Company or project name" value={form.company} onChange={updateField} /></div>
-                <div className="field"><label htmlFor="cm">What are you building?</label><textarea id="cm" name="message" placeholder="Tell me about the problem you want to solve..." value={form.message} onChange={updateField} required /></div>
-                <button type="submit" className="btn btn-primary" disabled={status === 'sending'}>{status === 'sending' ? 'Sending...' : 'Send message'}</button>
-                <p className={`form-error ${error ? 'show' : ''}`} role="status" aria-live="polite">{error}</p>
-                <p className="form-note">Or email directly. I read every message.</p>
-              </form>
-              <div className={`sent-msg ${status === 'sent' ? 'show' : ''}`} role="status" aria-live="polite" tabIndex="-1">
-                Thanks. Your message is saved and on its way to my dashboard.
+                <div className="field">
+                  <label className="label" htmlFor="ce">Email</label>
+                  <input id="ce" name="email" type="email" autoComplete="email" value={form.email} onChange={updateField} required maxLength={120} />
+                </div>
               </div>
+              <div className="field">
+                <label className="label" htmlFor="cc">Company <span className="opt">(optional)</span></label>
+                <input id="cc" name="company" type="text" autoComplete="organization" value={form.company} onChange={updateField} maxLength={120} />
+              </div>
+              <div className="field">
+                <label className="label" htmlFor="cm">What do you need help with?</label>
+                <textarea id="cm" name="message" value={form.message} onChange={updateField} required minLength={10} maxLength={3000} />
+              </div>
+              {/* Spam trap: hidden from people and screen readers; the server silently drops messages that fill it. */}
+              <div className="hp-field" aria-hidden="true">
+                <label htmlFor="cw">Website</label>
+                <input id="cw" name="website" type="text" tabIndex={-1} autoComplete="off" value={form.website} onChange={updateField} />
+              </div>
+              <SendButton status={status} />
+            </form>
+            <div id="contact-feedback" aria-live="polite">
+              {error && <p className="form-error show">{error}</p>}
+              {thanked && (
+                <p className="form-success">Thanks, your message was sent. I&apos;ll reply to the address you gave.</p>
+              )}
             </div>
           </div>
         </div>
@@ -71,29 +127,23 @@ export default function Contact({ profile }) {
   )
 }
 
-function EmailIcon() {
+// Closes into a progress ring while the message is on its way, then opens again with a tick.
+// Only the text for the current state is exposed, so the button is always named correctly.
+function SendButton({ status }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3" y="5" width="18" height="14" rx="2" />
-      <path d="m3 7 9 6 9-6" />
-    </svg>
-  )
-}
-
-function LinkedInIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M16 8a6 6 0 0 1 6 6v6h-4v-6a2 2 0 0 0-4 0v6h-4v-6a6 6 0 0 1 6-6z" />
-      <path d="M6 9H2v11h4z" />
-      <path d="M4 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" />
-    </svg>
-  )
-}
-
-function GitHubIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.9a3.4 3.4 0 0 0-1-2.6c3-.3 6-1.5 6-6.5a5 5 0 0 0-1.4-3.5 4.6 4.6 0 0 0-.1-3.5s-1.1-.3-3.5 1.3a12 12 0 0 0-6 0C6.1 1.2 5 1.5 5 1.5a4.6 4.6 0 0 0-.1 3.5A5 5 0 0 0 3.5 8.5c0 5 3 6.2 6 6.5a3.4 3.4 0 0 0-1 2.6V22" />
-    </svg>
+    <button type="submit" className="btn btn-primary btn-send" data-state={status} aria-disabled={status === 'sending'}>
+      <span className="send-text" aria-hidden={status !== 'idle'}>
+        Send message
+        <ArrowUpRightIcon />
+      </span>
+      {status === 'sending' && <span className="sr-only">Sending...</span>}
+      <svg className="send-ring" viewBox="0 0 56 56" aria-hidden="true" focusable="false">
+        <circle cx="28" cy="28" r="24" pathLength="1" />
+      </svg>
+      <span className="send-done" aria-hidden={status !== 'sent'}>
+        <CheckIcon />
+        Sent
+      </span>
+    </button>
   )
 }

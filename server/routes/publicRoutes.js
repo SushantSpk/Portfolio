@@ -1,13 +1,10 @@
 const express = require("express");
 const { getSupabase } = require("../config/supabase");
+const asyncHandler = require("../utils/asyncHandler");
+const validate = require("../middleware/validate");
+const { contactSchema } = require("../validators/contact.validator");
 
 const router = express.Router();
-
-function asyncHandler(handler) {
-  return function wrappedHandler(req, res, next) {
-    Promise.resolve(handler(req, res, next)).catch(next);
-  };
-}
 
 function requireSupabase(req, res, next) {
   const supabase = getSupabase();
@@ -30,16 +27,9 @@ function assertRequired(value, label) {
   }
 }
 
+// Public uptime check. Configuration details stay out of the response.
 router.get("/health", (req, res) => {
-  res.json({
-    status: "ok",
-    message: "Backend is running",
-    env: {
-      supabaseConfigured: Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY),
-      resendConfigured: Boolean(process.env.RESEND_API_KEY && process.env.RESEND_FROM_EMAIL),
-      clientUrl: process.env.CLIENT_URL || "http://localhost:5173",
-    },
-  });
+  res.json({ status: "ok" });
 });
 
 router.get(
@@ -78,30 +68,30 @@ router.get(
 router.post(
   "/contact",
   requireSupabase,
+  validate(contactSchema),
   asyncHandler(async (req, res) => {
-    const { name, email, company, message } = req.body;
+    const { name, email, company, message, website } = req.body;
+
+    // Honeypot filled in: answer like a normal success so the bot learns nothing, but store nothing.
+    if (website) {
+      return res.status(201).json({ message: "Message received." });
+    }
 
     assertRequired(name, "Name");
     assertRequired(email, "Email");
     assertRequired(message, "Message");
 
-    const { data, error } = await req.supabase
-      .from("contact_messages")
-      .insert({
-        name: name.trim(),
-        email: email.trim(),
-        company: company ? company.trim() : null,
-        message: message.trim(),
-      })
-      .select("*")
-      .single();
+    const { error } = await req.supabase.from("contact_messages").insert({
+      name: name.trim(),
+      email: email.trim(),
+      company: company ? company.trim() : null,
+      message: message.trim(),
+    });
 
     if (error) throw error;
 
-    res.status(201).json({
-      message: "Message received.",
-      data,
-    });
+    // Don't echo the stored row (ids, status) back to anonymous visitors.
+    return res.status(201).json({ message: "Message received." });
   })
 );
 

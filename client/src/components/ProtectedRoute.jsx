@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
+import { getAdminSession } from '../api/adminApi.js'
 import useAdminSessionTimeout, {
   clearAdminSessionStarted,
   getAdminSessionStarted,
@@ -8,55 +9,104 @@ import useAdminSessionTimeout, {
 } from '../hooks/useAdminSessionTimeout.js'
 import { supabase } from '../lib/supabaseClient.js'
 
+// The server decides who the admin is (ADMIN_EMAIL in server/.env). The browser only
+// holds the Supabase session and asks GET /api/admin/session whether it is allowed in.
 export default function ProtectedRoute({ children }) {
-  const [state, setState] = useState({ loading: true, allowed: false })
-  const adminEmail = import.meta.env.VITE_ADMIN_EMAIL
-  useAdminSessionTimeout({ enabled: state.allowed, enforce: true })
+  const [state, setState] = useState({ status: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+  useAdminSessionTimeout({ enabled: state.status === 'allowed', enforce: true })
 
   useEffect(() => {
     let active = true
+    let latestRun = 0
+    let approvedToken = null
 
     async function checkSession() {
+      const run = ++latestRun
+      const isCurrent = () => active && run === latestRun
       const { data } = await supabase.auth.getSession()
-      const email = data.session?.user?.email
-      const allowed = Boolean(email && adminEmail && email.toLowerCase() === adminEmail.toLowerCase())
+      const session = data.session
 
-      if (allowed && isAdminSessionExpired()) {
+      if (!session) {
         clearAdminSessionStarted()
-        await supabase.auth.signOut()
-        if (active) setState({ loading: false, allowed: false })
+        if (isCurrent()) setState({ status: 'denied' })
         return
       }
 
-      if (allowed && !getAdminSessionStarted()) markAdminSessionStarted()
-      if (!allowed) clearAdminSessionStarted()
+      if (isAdminSessionExpired()) {
+        clearAdminSessionStarted()
+        await supabase.auth.signOut()
+        if (isCurrent()) setState({ status: 'denied' })
+        return
+      }
 
-      if (active) setState({ loading: false, allowed })
+      // Each new access token is checked once; token refreshes trigger a fresh check.
+      if (session.access_token !== approvedToken) {
+        try {
+          await getAdminSession()
+          approvedToken = session.access_token
+        } catch (error) {
+          const status = error.response?.status
+          if (status === 401 || status === 403) {
+            clearAdminSessionStarted()
+            await supabase.auth.signOut()
+            if (isCurrent()) setState({ status: 'denied' })
+          } else if (isCurrent()) {
+            setState({ status: 'unreachable' })
+          }
+          return
+        }
+      }
+
+      if (!getAdminSessionStarted()) markAdminSessionStarted()
+      if (isCurrent()) setState({ status: 'allowed' })
     }
 
     checkSession()
 
     const { data: listener } = supabase.auth.onAuthStateChange(() => {
-      checkSession()
+      // Supabase advises against awaiting its own calls inside this callback, so run the check afterwards.
+      setTimeout(checkSession, 0)
     })
 
     return () => {
       active = false
       listener.subscription.unsubscribe()
     }
-  }, [adminEmail])
+  }, [attempt])
 
-  if (state.loading) {
+  if (state.status === 'loading') {
     return (
-      <div className="admin-shell admin-guard-shell">
-        <div className="admin-card glass admin-guard-card">
+      <div className="admin-guard" role="status">
+        <div>
           <span className="admin-loader" aria-hidden="true" />
-          Checking admin session...
+          <p>Checking that you are signed in...</p>
         </div>
       </div>
     )
   }
-  if (!state.allowed) return <Navigate to="/admin/login" replace />
+
+  if (state.status === 'unreachable') {
+    return (
+      <div className="admin-guard" role="alert">
+        <div>
+          <p>The server did not answer, so your sign-in could not be checked.</p>
+          <button
+            className="btn btn-ghost"
+            type="button"
+            onClick={() => {
+              setState({ status: 'loading' })
+              setAttempt((value) => value + 1)
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  if (state.status !== 'allowed') return <Navigate to="/admin/login" replace />
 
   return children
 }
